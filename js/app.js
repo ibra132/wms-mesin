@@ -1,0 +1,2136 @@
+// Aplikasi SPA WMS MESIN: instant client-side routing, SWR cache, RBAC harga, scanner, dan cetak label.
+window.WMS_APP = (function () {
+  const I18N = window.WMS_I18N;
+  const API = window.WMS_API;
+
+  const SEED_LOKATOR = [
+    { lokator_id: 'LOK-01', kode_lokator: 'BGL', nama_lokator: 'Bengkel Las', nama_lokator_zh: '焊接车间', kategori: 'Produksi', aktif: 'TRUE' },
+    { lokator_id: 'LOK-02', kode_lokator: 'CNC', nama_lokator: 'CNC Area', nama_lokator_zh: 'CNC加工区', kategori: 'Produksi', aktif: 'TRUE' },
+    { lokator_id: 'LOK-03', kode_lokator: 'CRS', nama_lokator: 'Crusher', nama_lokator_zh: '破碎区', kategori: 'Produksi', aktif: 'TRUE' },
+    { lokator_id: 'LOK-04', kode_lokator: 'CUT', nama_lokator: 'Cutting', nama_lokator_zh: '裁切区', kategori: 'Produksi', aktif: 'TRUE' },
+    { lokator_id: 'LOK-05', kode_lokator: 'GDP', nama_lokator: 'Gudang Part', nama_lokator_zh: '配件仓库', kategori: 'Gudang', aktif: 'TRUE' },
+    { lokator_id: 'LOK-06', kode_lokator: 'LAB', nama_lokator: 'Lab', nama_lokator_zh: '实验室', kategori: 'Produksi', aktif: 'TRUE' },
+    { lokator_id: 'LOK-07', kode_lokator: 'LDG', nama_lokator: 'Loading', nama_lokator_zh: '装卸区', kategori: 'Produksi', aktif: 'TRUE' },
+    { lokator_id: 'LOK-08', kode_lokator: 'MIX', nama_lokator: 'Mixing', nama_lokator_zh: '混炼区', kategori: 'Produksi', aktif: 'TRUE' },
+    { lokator_id: 'LOK-09', kode_lokator: 'MLD', nama_lokator: 'Molding', nama_lokator_zh: '成型区', kategori: 'Produksi', aktif: 'TRUE' },
+    { lokator_id: 'LOK-10', kode_lokator: 'SMX', nama_lokator: 'Set Mixing', nama_lokator_zh: '配料混炼', kategori: 'Produksi', aktif: 'TRUE' },
+    { lokator_id: 'LOK-11', kode_lokator: 'SWA', nama_lokator: 'Sewing Atas', nama_lokator_zh: '楼上缝纫', kategori: 'Produksi', aktif: 'TRUE' },
+    { lokator_id: 'LOK-12', kode_lokator: 'PR1', nama_lokator: 'Perakitan 1', nama_lokator_zh: '装配一线', kategori: 'Produksi', aktif: 'TRUE' },
+    { lokator_id: 'LOK-13', kode_lokator: 'PR2', nama_lokator: 'Perakitan 2', nama_lokator_zh: '装配二线', kategori: 'Produksi', aktif: 'TRUE' },
+    { lokator_id: 'LOK-14', kode_lokator: 'PR3', nama_lokator: 'Perakitan 3', nama_lokator_zh: '装配三线', kategori: 'Produksi', aktif: 'TRUE' },
+    { lokator_id: 'LOK-15', kode_lokator: 'PR5', nama_lokator: 'Perakitan 5', nama_lokator_zh: '装配五线', kategori: 'Produksi', aktif: 'TRUE' },
+    { lokator_id: 'LOK-16', kode_lokator: 'PR6', nama_lokator: 'Perakitan 6', nama_lokator_zh: '装配六线', kategori: 'Produksi', aktif: 'TRUE' },
+    { lokator_id: 'LOK-RSK', kode_lokator: 'RSK', nama_lokator: 'Rusak', nama_lokator_zh: '损坏区', kategori: 'Rusak', aktif: 'TRUE' },
+    { lokator_id: 'LOK-SLO', kode_lokator: 'SLO', nama_lokator: 'Solo', nama_lokator_zh: '梭罗分厂', kategori: 'Eksternal', aktif: 'TRUE' }
+  ];
+
+  // State aplikasi terpusat agar perpindahan menu berlangsung tanpa menunggu jaringan.
+  const state = {
+    preview: false,
+    route: 'dashboard',
+    user: null,
+    lokator: [],
+    supplier: [],
+    dokumenBc: [],
+    mesin: [],
+    transaksi: [],
+    sto: [],
+    users: [],
+    auditLog: [],
+    docTemplates: [],
+    filters: {
+      invQ: '',
+      invLok: '',
+      invStatus: '',
+      invBc: '',
+      trxTab: 'Pemasukan',
+      masterTab: 'bc',
+      reportTab: 'Pemasukan',
+      adminTab: 'users',
+      scanMode: 'Cek Stok',
+      barcodeCat: ''
+    },
+    importBuffer: { target: 'MASTER_MESIN', rows: [], errors: 0 },
+    scanStream: null
+  };
+
+  function canSeePrices() {
+    return state.user && (state.user.role === 'Owner' || state.user.role === 'Manajer');
+  }
+
+  function lokById(id) {
+    return state.lokator.find(l => l.lokator_id === id || l.kode_lokator === id) || null;
+  }
+
+  function lokLabel(id) {
+    const l = lokById(id);
+    return l ? I18N.lokatorName(l) : (id || '-');
+  }
+
+  function bcById(id) {
+    return state.dokumenBc.find(b => b.id_dokumen_bc === id) || null;
+  }
+
+  function toast(msg, type = 'info') {
+    const root = document.getElementById('toast-root');
+    if (!root) return;
+    const el = document.createElement('div');
+    el.className = `toast toast-${type}`;
+    el.textContent = msg;
+    root.appendChild(el);
+    setTimeout(() => { el.remove(); }, 3400);
+  }
+
+  let _lastFocus = null;
+  function openModal(title, bodyHtml) {
+    _lastFocus = document.activeElement;
+    document.getElementById('modal-title').textContent = title;
+    document.getElementById('modal-body').innerHTML = bodyHtml;
+    const root = document.getElementById('modal-root');
+    root.hidden = false;
+    document.getElementById('modal-close').focus();
+  }
+
+  function closeModal() {
+    const root = document.getElementById('modal-root');
+    root.hidden = true;
+    document.getElementById('modal-body').innerHTML = '';
+    if (_lastFocus && _lastFocus.focus) _lastFocus.focus();
+  }
+
+  function loadPreviewData(role) {
+    state.preview = true;
+    state.user = { username: 'preview', nama: 'Pengguna Contoh', role: role || 'Owner', bahasa: I18N.lang };
+    state.lokator = SEED_LOKATOR.map(x => ({ ...x }));
+    state.supplier = [
+      { id_supplier: 'SUP-01', nama_supplier: 'Contoh Supplier Import A', asal_supplier: 'Import', negara: 'Japan', kontak: '00-0000', alamat: 'Alamat contoh', aktif: 'TRUE' },
+      { id_supplier: 'SUP-02', nama_supplier: 'Contoh Supplier Lokal B', asal_supplier: 'Lokal', negara: 'Indonesia', kontak: '00-0000', alamat: 'Alamat contoh', aktif: 'TRUE' }
+    ];
+    state.dokumenBc = [
+      { id_dokumen_bc: 'BC-01', jenis_bc: 'BC 2.3', no_aju: '000023-DEMO-001', tgl_aju: '2026-11-10', no_pendaftaran: '010001', tgl_bc: '2026-11-12', ata: '2026-11-15', id_supplier: 'SUP-01', mata_uang: 'USD', harga_total_usd: 42000, harga_total_idr: 0, catatan: 'Data contoh pratinjau' },
+      { id_dokumen_bc: 'BC-02', jenis_bc: 'BC 4.0', no_aju: '000040-DEMO-002', tgl_aju: '2026-11-20', no_pendaftaran: '020002', tgl_bc: '2026-11-21', ata: '2026-11-22', id_supplier: 'SUP-02', mata_uang: 'IDR', harga_total_usd: 0, harga_total_idr: 185000000, catatan: 'Data contoh pratinjau' }
+    ];
+    state.mesin = [
+      { id_mesin: 'MSN-DEMO-1', kode_barang: 'MSN-CNC-01', nama_barang: 'CNC Milling Machine', nama_indonesia: 'Mesin CNC Milling', satuan: 'Unit', sn_internal: 'INT-DEMO-001', sn_original: 'ORG-DEMO-001', tipe: 'VF-2', merek: 'Contoh A', lokator_id: 'LOK-02', qty: 2, status_kondisi: 'Aktif', id_dokumen_bc: 'BC-01', mata_uang: 'USD', harga_usd: 21000, harga_idr: 0, foto_url: '', qr_value: 'WMS:MSN-CNC-01:INT-DEMO-001' },
+      { id_mesin: 'MSN-DEMO-2', kode_barang: 'MSN-LAS-02', nama_barang: 'Welding Unit', nama_indonesia: 'Mesin Las MIG', satuan: 'Unit', sn_internal: 'INT-DEMO-002', sn_original: 'ORG-DEMO-002', tipe: 'MIG-350', merek: 'Contoh B', lokator_id: 'LOK-RSK', qty: 1, status_kondisi: 'Rusak', id_dokumen_bc: 'BC-02', mata_uang: 'IDR', harga_usd: 0, harga_idr: 45000000, foto_url: '', qr_value: 'WMS:MSN-LAS-02:INT-DEMO-002' },
+      { id_mesin: 'MSN-DEMO-3', kode_barang: 'MSN-SWA-03', nama_barang: 'Sewing Machine', nama_indonesia: 'Mesin Jahit Industri', satuan: 'Unit', sn_internal: 'INT-DEMO-003', sn_original: 'ORG-DEMO-003', tipe: 'DDL-900', merek: 'Contoh C', lokator_id: 'LOK-SLO', qty: 3, status_kondisi: 'Di Solo', id_dokumen_bc: 'BC-02', mata_uang: 'IDR', harga_usd: 0, harga_idr: 15000000, foto_url: '', qr_value: 'WMS:MSN-SWA-03:INT-DEMO-003' },
+      { id_mesin: 'MSN-DEMO-4', kode_barang: 'MSN-PR1-04', nama_barang: 'Assembly Press', nama_indonesia: 'Mesin Press Perakitan', satuan: 'Unit', sn_internal: 'INT-DEMO-004', sn_original: 'ORG-DEMO-004', tipe: 'AP-50', merek: 'Contoh D', lokator_id: 'LOK-12', qty: 4, status_kondisi: 'Aktif', id_dokumen_bc: 'BC-02', mata_uang: 'IDR', harga_usd: 0, harga_idr: 23750000, foto_url: '', qr_value: 'WMS:MSN-PR1-04:INT-DEMO-004' }
+    ];
+    state.transaksi = [
+      { id_transaksi: 'TRX-DEMO-01', tanggal: '2026-12-20', jenis_transaksi: 'Pemasukan', id_mesin: 'MSN-DEMO-1', kode_barang: 'MSN-CNC-01', sn_internal: 'INT-DEMO-001', qty: 2, lokator_asal: 'LOK-05', lokator_tujuan: 'LOK-02', id_dokumen_bc: 'BC-01', keterangan: 'Contoh pemasukan', dibuat_oleh: 'preview' },
+      { id_transaksi: 'TRX-DEMO-02', tanggal: '2026-12-21', jenis_transaksi: 'Ke Solo', id_mesin: 'MSN-DEMO-3', kode_barang: 'MSN-SWA-03', sn_internal: 'INT-DEMO-003', qty: 3, lokator_asal: 'LOK-11', lokator_tujuan: 'LOK-SLO', id_dokumen_bc: 'BC-02', keterangan: 'Contoh mutasi Solo', dibuat_oleh: 'preview' },
+      { id_transaksi: 'TRX-DEMO-03', tanggal: '2026-12-22', jenis_transaksi: 'Pindah ke Rusak', id_mesin: 'MSN-DEMO-2', kode_barang: 'MSN-LAS-02', sn_internal: 'INT-DEMO-002', qty: 1, lokator_asal: 'LOK-01', lokator_tujuan: 'LOK-RSK', id_dokumen_bc: 'BC-02', keterangan: 'Contoh kerusakan', dibuat_oleh: 'preview' }
+    ];
+    state.sto = [
+      { id_sto: 'STO-DEMO-01', periode_sto: '2026-12', tanggal_sto: '2026-12-22', lokator_id: 'LOK-12', id_mesin: 'MSN-DEMO-4', kode_barang: 'MSN-PR1-04', sn_internal: 'INT-DEMO-004', stok_sistem: 4, stok_fisik: 3, selisih: -1, kondisi_fisik: 'Rusak', foto_sto_url: '', catatan: 'Contoh selisih STO', petugas: 'preview', status_approval: 'Draft' }
+    ];
+    state.users = [
+      { user_id: 'USR-DEMO-1', username: 'preview', nama_lengkap: 'Pengguna Contoh', role: 'Owner', bahasa_default: 'id', aktif: 'TRUE' }
+    ];
+    state.auditLog = [
+      { id_log: 'LOG-DEMO-1', timestamp: '2026-12-22T08:00:00Z', user_id: 'preview', role: 'Owner', aksi: 'MODE_PRATINJAU', modul: 'UI', referensi_id: '-', ringkasan: 'Pratinjau antarmuka aktif' }
+    ];
+    state.docTemplates = [
+      { id: 'TPL-RPT-MASUK', kode: 'LAP_MASUK', nama: 'Laporan Pemasukan Mesin (BC 2.3/4.0)', engine: 'builtin_pdf', bidang: [] },
+      { id: 'TPL-RPT-STO', kode: 'LAP_STO', nama: 'Berita Acara Stock Opname (STO)', engine: 'builtin_pdf', bidang: [] }
+    ];
+    showShell();
+  }
+
+  function showShell() {
+    document.getElementById('login-view').hidden = true;
+    document.getElementById('app-shell').hidden = false;
+    document.getElementById('preview-ribbon').hidden = !state.preview;
+    const roleSelect = document.getElementById('preview-role-select');
+    if (roleSelect && state.user) roleSelect.value = state.user.role;
+    applyUserChrome();
+    const initialRoute = (window.location.hash || '#dashboard').slice(1);
+    navigate(initialRoute || 'dashboard');
+  }
+
+  function applyUserChrome() {
+    const role = (state.user && state.user.role) || 'Admin';
+    const name = (state.user && state.user.nama) || 'User';
+    document.getElementById('user-name').textContent = name;
+    document.getElementById('user-role-sub').textContent = role;
+    document.getElementById('user-avatar').textContent = name.charAt(0).toUpperCase();
+    document.getElementById('sidebar-role-pill').textContent = role;
+
+    const showAdmin = role === 'Owner' || role === 'Manajer';
+    document.getElementById('nav-admin-label').hidden = !showAdmin;
+    document.getElementById('nav-admin-link').hidden = !showAdmin;
+
+    const draftCount = state.sto.filter(s => s.status_approval === 'Draft').length;
+    const badge = document.getElementById('nav-sto-badge');
+    badge.textContent = String(draftCount);
+    badge.hidden = draftCount === 0;
+  }
+
+  async function bootFromServer() {
+    const swr = API.readSwr('boot');
+    if (swr && swr.v && swr.v.mesin) {
+      applyBootPayload(swr.v);
+      showShell();
+    }
+    const res = await API.call('boot');
+    if (!res.success) {
+      if (res.code === 'AUTH_REQUIRED') {
+        API.setToken('');
+        document.getElementById('app-shell').hidden = true;
+        document.getElementById('login-view').hidden = false;
+      }
+      toast(res.message || 'Gagal memuat data server.', 'error');
+      return;
+    }
+    API.writeSwr('boot', res.data);
+    applyBootPayload(res.data);
+    showShell();
+  }
+
+  function applyBootPayload(d) {
+    state.preview = false;
+    state.user = d.user;
+    state.lokator = d.lokator || SEED_LOKATOR;
+    state.supplier = d.supplier || [];
+    state.dokumenBc = d.dokumenBc || [];
+    state.mesin = d.mesin || [];
+    state.transaksi = d.transaksi || [];
+    state.sto = d.sto || [];
+    state.docTemplates = d.docTemplates || [];
+    if (d.struk) window.StrukPrinter.pasang(d.struk);
+  }
+
+  function stopCamera() {
+    if (state.scanStream) {
+      state.scanStream.getTracks().forEach(t => t.stop());
+      state.scanStream = null;
+    }
+  }
+
+  function navigate(route) {
+    const valid = ['dashboard', 'scan', 'inventori', 'transaksi', 'sto', 'master', 'barcode', 'transfer', 'laporan', 'admin'];
+    const target = valid.includes(route) ? route : 'dashboard';
+    if (target === 'admin' && state.user && state.user.role === 'Admin') {
+      toast('Halaman Pengguna & Audit khusus Manajer dan Owner.', 'warning');
+      return;
+    }
+    if (state.route === 'scan' && target !== 'scan') stopCamera();
+    state.route = target;
+    window.location.hash = '#' + target;
+
+    document.querySelectorAll('[data-route]').forEach(el => {
+      el.classList.toggle('active', el.dataset.route === target);
+    });
+    toggleSidebar(false);
+    renderCurrentRoute();
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }
+
+  function toggleSidebar(open) {
+    const sb = document.getElementById('app-sidebar');
+    const bd = document.getElementById('sidebar-backdrop');
+    const btn = document.getElementById('btn-open-sidebar');
+    sb.classList.toggle('open', open);
+    bd.hidden = !open;
+    if (btn) btn.setAttribute('aria-expanded', String(open));
+  }
+
+  function renderCurrentRoute() {
+    applyUserChrome();
+    const main = document.getElementById('main-content');
+    const views = {
+      dashboard: renderDashboard,
+      scan: renderScan,
+      inventori: renderInventori,
+      transaksi: renderTransaksi,
+      sto: renderSto,
+      master: renderMaster,
+      barcode: renderBarcode,
+      transfer: renderTransfer,
+      laporan: renderLaporan,
+      admin: renderAdmin
+    };
+    (views[state.route] || renderDashboard)(main);
+    I18N.setLang(I18N.lang);
+  }
+
+  function statusPill(status) {
+    const cls = status === 'Rusak' ? 'pill-rusak' : status === 'Di Solo' ? 'pill-solo' : 'pill-aktif';
+    return `<span class="pill ${cls}">${escapeHtml(I18N.statusLabel(status))}</span>`;
+  }
+
+  function bcPill(jenis) {
+    if (!jenis) return '-';
+    return `<span class="pill ${jenis === 'BC 2.3' ? 'pill-bc23' : 'pill-bc40'}">${escapeHtml(jenis)}</span>`;
+  }
+
+  function formatMoney(usd, idr) {
+    if (!canSeePrices()) return '';
+    const u = Number(usd) || 0;
+    const i = Number(idr) || 0;
+    if (u > 0) return '$' + u.toLocaleString('en-US');
+    if (i > 0) return 'Rp ' + i.toLocaleString('id-ID');
+    return '-';
+  }
+
+  function renderDashboard(main) {
+    let totalUnit = 0, totalAktif = 0, totalRusak = 0, totalSolo = 0;
+    let usdTotal = 0, idrTotal = 0, usdCount = 0, idrCount = 0;
+    const perLok = {};
+
+    state.mesin.forEach(m => {
+      const q = Number(m.qty) || 0;
+      totalUnit += q;
+      if (m.status_kondisi === 'Rusak') totalRusak += q;
+      else if (m.status_kondisi === 'Di Solo') totalSolo += q;
+      else totalAktif += q;
+      perLok[m.lokator_id] = (perLok[m.lokator_id] || 0) + q;
+      if (canSeePrices()) {
+        if (Number(m.harga_usd) > 0) { usdTotal += Number(m.harga_usd) * q; usdCount += q; }
+        if (Number(m.harga_idr) > 0) { idrTotal += Number(m.harga_idr) * q; idrCount += q; }
+      }
+    });
+
+    const masukCount = state.transaksi.filter(t => t.jenis_transaksi === 'Pemasukan').reduce((a, b) => a + (Number(b.qty) || 0), 0);
+    const keluarCount = state.transaksi.filter(t => t.jenis_transaksi === 'Pengeluaran').reduce((a, b) => a + (Number(b.qty) || 0), 0);
+    const lokAktif = state.lokator.filter(l => String(l.aktif).toUpperCase() !== 'FALSE').length;
+
+    const priceSection = canSeePrices() ? `
+      <section class="price-gate-box" aria-label="Valuasi aset">
+        <div class="price-gate-head">
+          <span>${escapeHtml(I18N.t('valuasiTitle'))}</span>
+          <span class="pill pill-lock">${escapeHtml(I18N.t('ownerManagerOnly'))}</span>
+        </div>
+        <div class="price-grid">
+          <div class="kpi-card">
+            <span class="kpi-label">${escapeHtml(I18N.t('totalUsd'))}</span>
+            <span class="kpi-value">$${usdTotal.toLocaleString('en-US')}</span>
+            <span class="kpi-foot tabular">${usdCount} unit</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">${escapeHtml(I18N.t('totalIdr'))}</span>
+            <span class="kpi-value">Rp ${idrTotal.toLocaleString('id-ID')}</span>
+            <span class="kpi-foot tabular">${idrCount} unit</span>
+          </div>
+        </div>
+      </section>
+    ` : `<div class="notice-banner notice-info">${escapeHtml(I18N.t('hargaDisembunyikan'))}</div>`;
+
+    const recentRows = state.transaksi.slice(0, 6).map(t => `
+      <tr>
+        <td class="tabular">${escapeHtml(t.id_transaksi)}</td>
+        <td>${escapeHtml(t.tanggal)}</td>
+        <td><strong>${escapeHtml(t.jenis_transaksi)}</strong></td>
+        <td class="tabular">${escapeHtml(t.kode_barang)} / ${escapeHtml(t.sn_internal)}</td>
+        <td>${escapeHtml(lokLabel(t.lokator_asal))} → ${escapeHtml(lokLabel(t.lokator_tujuan))}</td>
+        <td class="tabular"><strong>${escapeHtml(t.qty)}</strong></td>
+      </tr>
+    `).join('');
+
+    main.innerHTML = `
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">${escapeHtml(I18N.t('navDashboard'))}</h1>
+          <p class="page-desc">${escapeHtml(I18N.t('appSubtitle'))}</p>
+        </div>
+        <div class="page-actions">
+          <button type="button" class="btn btn-secondary" data-go="barcode">${escapeHtml(I18N.t('navBarcode'))}</button>
+          <button type="button" class="btn btn-primary" data-go="scan">${escapeHtml(I18N.t('navScan'))}</button>
+        </div>
+      </div>
+
+      <section class="kpi-grid" aria-label="Ringkasan statistik">
+        <div class="kpi-card"><span class="kpi-label">${escapeHtml(I18N.t('totalUnit'))}</span><span class="kpi-value">${totalUnit}</span></div>
+        <div class="kpi-card"><span class="kpi-label">${escapeHtml(I18N.t('lokatorAktif'))}</span><span class="kpi-value">${lokAktif}</span></div>
+        <div class="kpi-card kpi-danger"><span class="kpi-label">${escapeHtml(I18N.t('mesinRusak'))}</span><span class="kpi-value">${totalRusak}</span></div>
+        <div class="kpi-card kpi-amber"><span class="kpi-label">${escapeHtml(I18N.t('mesinSolo'))}</span><span class="kpi-value">${totalSolo}</span></div>
+        <div class="kpi-card"><span class="kpi-label">${escapeHtml(I18N.t('trxBulanIni'))}</span><span class="kpi-value" style="font-size:18px;">+${masukCount} / -${keluarCount}</span></div>
+      </section>
+
+      <div class="quick-grid">
+        <button type="button" class="quick-tile" data-trx="Pemasukan">${escapeHtml(I18N.t('pemasukan'))}</button>
+        <button type="button" class="quick-tile" data-trx="Pengeluaran">${escapeHtml(I18N.t('pengeluaran'))}</button>
+        <button type="button" class="quick-tile" data-trx="Ke Solo">${escapeHtml(I18N.t('keSolo'))}</button>
+        <button type="button" class="quick-tile" data-go="sto">${escapeHtml(I18N.t('navSto'))}</button>
+      </div>
+
+      ${priceSection}
+
+      <div class="chart-grid">
+        <section class="card">
+          <div class="card-header"><h2 class="card-title">${escapeHtml(I18N.t('chartLokatorTitle'))}</h2></div>
+          <div id="chart-lokator" class="chart-wrap"></div>
+        </section>
+        <section class="card">
+          <div class="card-header"><h2 class="card-title">${escapeHtml(I18N.t('chartStatusTitle'))}</h2></div>
+          <div id="chart-status" class="chart-wrap"></div>
+        </section>
+      </div>
+
+      <div class="chart-grid">
+        <section class="card">
+          <div class="card-header"><h2 class="card-title">${escapeHtml(I18N.t('chartTrendTitle'))}</h2></div>
+          <div id="chart-trend" class="chart-wrap"></div>
+        </section>
+        ${canSeePrices() ? `
+        <section class="card">
+          <div class="card-header">
+            <h2 class="card-title">${escapeHtml(I18N.t('chartAsetTitle'))}</h2>
+            <span class="pill pill-lock">${escapeHtml(I18N.t('ownerManagerOnly'))}</span>
+          </div>
+          <div id="chart-aset" class="chart-wrap"></div>
+        </section>` : ''}
+      </div>
+
+      <section class="card">
+        <div class="card-header">
+          <h2 class="card-title">${escapeHtml(I18N.t('recentTrx'))}</h2>
+          <button type="button" class="btn btn-secondary btn-sm" data-go="laporan">${escapeHtml(I18N.t('seeAllReports'))}</button>
+        </div>
+        ${recentRows ? `
+          <div class="table-wrap"><table class="compact-table">
+            <thead><tr><th>ID</th><th>Tanggal</th><th>Jenis</th><th>Mesin / SN</th><th>Mutasi</th><th>QTY</th></tr></thead>
+            <tbody>${recentRows}</tbody>
+          </table></div>
+        ` : `<div class="empty-state"><h3>Belum ada transaksi</h3><p>Catat pemasukan atau mutasi pertama lewat menu Transaksi.</p></div>`}
+      </section>
+    `;
+
+    const lokChartItems = state.lokator
+      .map(l => ({ label: I18N.lokatorName(l), qty: perLok[l.lokator_id] || 0, kategori: l.kategori }))
+      .filter(i => i.qty > 0 || i.kategori === 'Rusak' || i.kategori === 'Eksternal')
+      .slice(0, 12);
+
+    window.WMS_CHARTS.barLocators(document.getElementById('chart-lokator'), lokChartItems, { empty: 'Belum ada stok mesin per lokator.' });
+    window.WMS_CHARTS.donutStatus(document.getElementById('chart-status'), totalAktif, totalRusak, totalSolo, {
+      aktif: I18N.t('statusAktif'),
+      rusak: I18N.t('statusRusak'),
+      solo: I18N.t('statusSolo'),
+      unit: 'Unit'
+    });
+
+    const monthly = {};
+    state.transaksi.forEach(t => {
+      const m = String(t.tanggal || '').slice(0, 7) || 'N/A';
+      if (!monthly[m]) monthly[m] = { label: m, masuk: 0, keluar: 0 };
+      if (t.jenis_transaksi === 'Pemasukan') monthly[m].masuk += Number(t.qty) || 0;
+      if (t.jenis_transaksi === 'Pengeluaran') monthly[m].keluar += Number(t.qty) || 0;
+    });
+    window.WMS_CHARTS.trendBars(document.getElementById('chart-trend'), Object.values(monthly).slice(-6), {
+      masuk: I18N.t('pemasukan'),
+      keluar: I18N.t('pengeluaran')
+    });
+
+    if (canSeePrices()) {
+      window.WMS_CHARTS.assetCompare(document.getElementById('chart-aset'), usdCount, usdTotal, idrCount, idrTotal);
+    }
+
+    main.querySelectorAll('[data-go]').forEach(el => el.addEventListener('click', () => navigate(el.dataset.go)));
+    main.querySelectorAll('[data-trx]').forEach(el => el.addEventListener('click', () => {
+      state.filters.trxTab = el.dataset.trx;
+      navigate('transaksi');
+    }));
+  }
+
+  function renderScan(main) {
+    const modes = ['Cek Stok', 'Pemasukan', 'Pengeluaran', 'STO'];
+    main.innerHTML = `
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">${escapeHtml(I18N.t('navScan'))}</h1>
+          <p class="page-desc">Scan label QR/barcode mesin atau barcode lokator untuk aksi cepat.</p>
+        </div>
+      </div>
+
+      <div class="tabs" role="tablist">
+        ${modes.map(m => `<button type="button" role="tab" class="tab-btn ${state.filters.scanMode === m ? 'active' : ''}" data-mode="${m}">${m}</button>`).join('')}
+      </div>
+
+      <div class="two-col">
+        <section class="scanner-box">
+          <div class="scanner-viewport">
+            <video id="scan-video" playsinline muted></video>
+            <div id="scan-placeholder" style="padding:20px;text-align:center;color:#cbd5e1;font-size:13px;">
+              Tekan tombol di bawah untuk mengaktifkan kamera HP, atau gunakan input kode manual.
+            </div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;">
+            <button type="button" class="btn btn-primary" id="btn-start-cam">Aktifkan Kamera</button>
+            <button type="button" class="btn btn-secondary" id="btn-stop-cam">Hentikan Kamera</button>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2 class="card-title" style="margin-bottom:10px;">Pencarian Manual / Hasil Scan</h2>
+          <form id="scan-manual-form" style="display:flex;gap:8px;margin-bottom:14px;">
+            <input id="scan-manual-input" type="text" placeholder="${escapeAttr(I18N.t('scanFallbackPlaceholder'))}" aria-label="Kode barang, SN internal, atau kode lokator">
+            <button type="submit" class="btn btn-dark">${escapeHtml(I18N.t('cari'))}</button>
+          </form>
+          <div id="scan-result">
+            <div class="empty-state">
+              <h3>Siap memindai</h3>
+              <p>Arahkan kamera ke label QR/barcode atau masukkan Kode Barang / SN Internal / Kode Lokator.</p>
+            </div>
+          </div>
+        </section>
+      </div>
+    `;
+
+    main.querySelectorAll('[data-mode]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.filters.scanMode = btn.dataset.mode;
+        renderScan(main);
+      });
+    });
+
+    document.getElementById('btn-start-cam').addEventListener('click', async () => {
+      const video = document.getElementById('scan-video');
+      const ph = document.getElementById('scan-placeholder');
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          throw new Error('Perangkat tidak mendukung kamera browser.');
+        }
+        stopCamera();
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        state.scanStream = stream;
+        video.srcObject = stream;
+        await video.play();
+        ph.hidden = true;
+        if ('BarcodeDetector' in window) {
+          const detector = new window.BarcodeDetector({ formats: ['qr_code', 'code_128', 'ean_13'] });
+          const tick = async () => {
+            if (!state.scanStream) return;
+            try {
+              const codes = await detector.detect(video);
+              if (codes.length && codes[0].rawValue) {
+                document.getElementById('scan-manual-input').value = codes[0].rawValue;
+                handleScanLookup(codes[0].rawValue);
+                stopCamera();
+                return;
+              }
+            } catch (e) {}
+            requestAnimationFrame(tick);
+          };
+          tick();
+        } else {
+          toast('Kamera aktif. Gunakan input manual jika browser tidak mendukung BarcodeDetector.', 'info');
+        }
+      } catch (err) {
+        toast(err.message || 'Izin kamera ditolak.', 'warning');
+      }
+    });
+
+    document.getElementById('btn-stop-cam').addEventListener('click', () => {
+      stopCamera();
+      document.getElementById('scan-placeholder').hidden = false;
+    });
+
+    document.getElementById('scan-manual-form').addEventListener('submit', e => {
+      e.preventDefault();
+      handleScanLookup(document.getElementById('scan-manual-input').value);
+    });
+  }
+
+  function handleScanLookup(raw) {
+    const q = String(raw || '').trim().toUpperCase();
+    const out = document.getElementById('scan-result');
+    if (!q) return;
+
+    const lok = state.lokator.find(l => q === l.kode_lokator.toUpperCase() || q === l.lokator_id.toUpperCase() || q === ('LOK:' + l.kode_lokator.toUpperCase()));
+    if (lok) {
+      const units = state.mesin.filter(m => m.lokator_id === lok.lokator_id);
+      const total = units.reduce((a, b) => a + (Number(b.qty) || 0), 0);
+      out.innerHTML = `
+        <div class="card" style="background:#f8fafc;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <strong>${escapeHtml(I18N.lokatorName(lok))} (${escapeHtml(lok.kode_lokator)})</strong>
+            <span class="pill pill-bc23">${total} unit</span>
+          </div>
+          <p style="margin:0 0 10px;font-size:12px;color:#475569;">Kategori: ${escapeHtml(lok.kategori)}</p>
+          <button type="button" class="btn btn-primary btn-sm" id="scan-open-lok">Lihat Inventori Lokator Ini</button>
+        </div>
+      `;
+      document.getElementById('scan-open-lok').addEventListener('click', () => {
+        state.filters.invLok = lok.lokator_id;
+        navigate('inventori');
+      });
+      return;
+    }
+
+    const found = state.mesin.find(m =>
+      q.includes(String(m.sn_internal || '').toUpperCase()) && m.sn_internal ||
+      String(m.kode_barang || '').toUpperCase() === q ||
+      String(m.qr_value || '').toUpperCase() === q
+    );
+    if (!found) {
+      out.innerHTML = `<div class="notice-banner notice-error"><span>Kode "${escapeHtml(q)}" tidak terdaftar.</span><button type="button" class="btn btn-secondary btn-sm" id="scan-add-new">${escapeHtml(I18N.t('tambahMesin'))}</button></div>`;
+      document.getElementById('scan-add-new').addEventListener('click', () => openMesinForm());
+      return;
+    }
+
+    out.innerHTML = `
+      <div class="card" style="background:#f8fafc;">
+        <div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:8px;">
+          <div>
+            <strong>${escapeHtml(found.kode_barang)}</strong>
+            <div style="font-size:13px;">${escapeHtml(found.nama_indonesia || found.nama_barang)}</div>
+          </div>
+          ${statusPill(found.status_kondisi)}
+        </div>
+        <div class="tabular" style="font-size:12px;color:#475569;margin-bottom:10px;">
+          SN: ${escapeHtml(found.sn_internal)} | Lokator: ${escapeHtml(lokLabel(found.lokator_id))} | QTY: <strong>${found.qty}</strong>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;">
+          <button type="button" class="btn btn-secondary btn-sm" id="scan-detail">Detail &amp; QR</button>
+          <button type="button" class="btn btn-primary btn-sm" id="scan-next">Lanjut: ${escapeHtml(state.filters.scanMode)}</button>
+        </div>
+      </div>
+    `;
+    document.getElementById('scan-detail').addEventListener('click', () => openMesinDetail(found));
+    document.getElementById('scan-next').addEventListener('click', () => {
+      if (state.filters.scanMode === 'STO') {
+        navigate('sto');
+      } else if (state.filters.scanMode === 'Pemasukan' || state.filters.scanMode === 'Pengeluaran') {
+        state.filters.trxTab = state.filters.scanMode;
+        navigate('transaksi');
+      } else {
+        openMesinDetail(found);
+      }
+    });
+  }
+
+  function filteredMesin() {
+    const q = state.filters.invQ.trim().toLowerCase();
+    return state.mesin.filter(m => {
+      if (state.filters.invLok && m.lokator_id !== state.filters.invLok) return false;
+      if (state.filters.invStatus && m.status_kondisi !== state.filters.invStatus) return false;
+      const bc = bcById(m.id_dokumen_bc);
+      if (state.filters.invBc && (!bc || bc.jenis_bc !== state.filters.invBc)) return false;
+      if (!q) return true;
+      const hay = [m.kode_barang, m.nama_barang, m.nama_indonesia, m.sn_internal, m.sn_original, m.tipe, m.merek, bc ? bc.no_aju : ''].join(' ').toLowerCase();
+      return hay.includes(q);
+    });
+  }
+
+  function renderInventori(main) {
+    const list = filteredMesin();
+    const showPrice = canSeePrices();
+
+    main.innerHTML = `
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">${escapeHtml(I18N.t('navInventori'))}</h1>
+          <p class="page-desc">Daftar mesin di 16 lokator produksi, Rusak, dan Solo.</p>
+        </div>
+        <div class="page-actions">
+          <button type="button" class="btn btn-secondary" id="btn-inv-csv">${escapeHtml(I18N.t('exportCsv'))}</button>
+          <button type="button" class="btn btn-primary" id="btn-add-mesin">${escapeHtml(I18N.t('tambahMesin'))}</button>
+        </div>
+      </div>
+
+      <section class="card">
+        <div class="form-grid form-grid-3">
+          <div class="field-group" style="margin:0;">
+            <label for="inv-q">${escapeHtml(I18N.t('cari'))}</label>
+            <input id="inv-q" type="search" value="${escapeAttr(state.filters.invQ)}" placeholder="Kode, nama, SN, No. Aju...">
+          </div>
+          <div class="field-group" style="margin:0;">
+            <label for="inv-status">${escapeHtml(I18N.t('status'))}</label>
+            <select id="inv-status">
+              <option value="">Semua Status</option>
+              <option value="Aktif" ${state.filters.invStatus === 'Aktif' ? 'selected' : ''}>Aktif</option>
+              <option value="Rusak" ${state.filters.invStatus === 'Rusak' ? 'selected' : ''}>Rusak</option>
+              <option value="Di Solo" ${state.filters.invStatus === 'Di Solo' ? 'selected' : ''}>Di Solo</option>
+            </select>
+          </div>
+          <div class="field-group" style="margin:0;">
+            <label for="inv-bc">${escapeHtml(I18N.t('dokBc'))}</label>
+            <select id="inv-bc">
+              <option value="">Semua BC</option>
+              <option value="BC 2.3" ${state.filters.invBc === 'BC 2.3' ? 'selected' : ''}>BC 2.3 (Import)</option>
+              <option value="BC 4.0" ${state.filters.invBc === 'BC 4.0' ? 'selected' : ''}>BC 4.0 (Lokal)</option>
+            </select>
+          </div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;margin-top:10px;">
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-inv-reset">${escapeHtml(I18N.t('resetFilter'))}</button>
+        </div>
+      </section>
+
+      <div class="chip-row" role="group" aria-label="Filter cepat lokator">
+        <button type="button" class="chip ${!state.filters.invLok ? 'active' : ''}" data-lok="">Semua (${state.mesin.length})</button>
+        ${state.lokator.map(l => `<button type="button" class="chip ${state.filters.invLok === l.lokator_id ? 'active' : ''}" data-lok="${escapeAttr(l.lokator_id)}">${escapeHtml(I18N.lokatorName(l))}</button>`).join('')}
+      </div>
+
+      ${list.length ? `
+        <div class="desktop-only-table table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Foto</th>
+                <th>${escapeHtml(I18N.t('kodeBarang'))}</th>
+                <th>${escapeHtml(I18N.t('namaIndonesia'))}</th>
+                <th>SN Internal / Original</th>
+                <th>${escapeHtml(I18N.t('tipe'))} / ${escapeHtml(I18N.t('merek'))}</th>
+                <th>${escapeHtml(I18N.t('lokator'))}</th>
+                <th>${escapeHtml(I18N.t('qty'))}</th>
+                <th>${escapeHtml(I18N.t('status'))}</th>
+                <th>BC / ATA</th>
+                ${showPrice ? `<th>${escapeHtml(I18N.t('harga'))}</th>` : ''}
+                <th>${escapeHtml(I18N.t('aksi'))}</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${list.map(m => {
+                const bc = bcById(m.id_dokumen_bc);
+                const img = m.foto_url
+                  ? `<img class="thumb" src="${escapeAttr(m.foto_url)}" alt="Foto ${escapeAttr(m.nama_indonesia)}" loading="lazy" width="44" height="44">`
+                  : `<span class="thumb" aria-hidden="true">QR</span>`;
+                return `
+                  <tr>
+                    <td>${img}</td>
+                    <td class="tabular"><strong style="color:#2563eb;">${escapeHtml(m.kode_barang)}</strong></td>
+                    <td><div><strong>${escapeHtml(m.nama_indonesia || m.nama_barang)}</strong></div><div style="font-size:11px;color:#64748b;">${escapeHtml(m.nama_barang)}</div></td>
+                    <td class="tabular"><div>${escapeHtml(m.sn_internal)}</div><div style="font-size:11px;color:#64748b;">${escapeHtml(m.sn_original || '-')}</div></td>
+                    <td><div>${escapeHtml(m.tipe || '-')}</div><div style="font-size:11px;color:#64748b;">${escapeHtml(m.merek || '-')}</div></td>
+                    <td>${escapeHtml(lokLabel(m.lokator_id))}</td>
+                    <td class="tabular"><strong>${escapeHtml(m.qty)}</strong> ${escapeHtml(m.satuan || '')}</td>
+                    <td>${statusPill(m.status_kondisi)}</td>
+                    <td><div>${bc ? bcPill(bc.jenis_bc) : '-'}</div><div class="tabular" style="font-size:11px;color:#64748b;">${bc ? escapeHtml(bc.ata || '-') : ''}</div></td>
+                    ${showPrice ? `<td class="tabular"><strong>${escapeHtml(formatMoney(m.harga_usd, m.harga_idr))}</strong></td>` : ''}
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="btn btn-secondary btn-sm" data-detail="${escapeAttr(m.id_mesin)}">Detail</button>
+                        <button type="button" class="btn btn-secondary btn-sm" data-print-m="${escapeAttr(m.id_mesin)}">QR</button>
+                      </div>
+                    </td>
+                  </tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+
+        <div class="mobile-cards">
+          ${list.map(m => `
+            <div class="m-card">
+              <div class="m-card-top">
+                ${m.foto_url ? `<img class="thumb" src="${escapeAttr(m.foto_url)}" alt="${escapeAttr(m.nama_indonesia)}" loading="lazy" width="44" height="44">` : `<span class="thumb" aria-hidden="true">QR</span>`}
+                <div class="m-card-info">
+                  <div class="m-card-title">${escapeHtml(m.kode_barang)} · ${escapeHtml(m.nama_indonesia || m.nama_barang)}</div>
+                  <div class="m-card-sub">SN: ${escapeHtml(m.sn_internal)} · ${escapeHtml(lokLabel(m.lokator_id))}</div>
+                  ${showPrice ? `<div class="m-card-sub"><strong>${escapeHtml(formatMoney(m.harga_usd, m.harga_idr))}</strong></div>` : ''}
+                </div>
+                ${statusPill(m.status_kondisi)}
+              </div>
+              <div class="m-card-meta">
+                <span class="tabular" style="font-size:12px;">QTY: <strong>${m.qty}</strong></span>
+                <div class="row-actions">
+                  <button type="button" class="btn btn-secondary btn-sm" data-detail="${escapeAttr(m.id_mesin)}">Detail</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-print-m="${escapeAttr(m.id_mesin)}">QR</button>
+                </div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      ` : `
+        <div class="empty-state">
+          <h3>${escapeHtml(state.mesin.length ? I18N.t('filterEmptyTitle') : I18N.t('emptyInvTitle'))}</h3>
+          <p>${escapeHtml(state.mesin.length ? I18N.t('filterEmptyDesc') : I18N.t('emptyInvDesc'))}</p>
+          <button type="button" class="btn btn-primary" id="btn-empty-add">${escapeHtml(I18N.t('tambahMesin'))}</button>
+        </div>
+      `}
+    `;
+
+    document.getElementById('inv-q').addEventListener('input', e => {
+      state.filters.invQ = e.target.value;
+      renderInventori(main);
+      const inp = document.getElementById('inv-q');
+      if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+    });
+    document.getElementById('inv-status').addEventListener('change', e => { state.filters.invStatus = e.target.value; renderInventori(main); });
+    document.getElementById('inv-bc').addEventListener('change', e => { state.filters.invBc = e.target.value; renderInventori(main); });
+    document.getElementById('btn-inv-reset').addEventListener('click', () => {
+      state.filters.invQ = ''; state.filters.invLok = ''; state.filters.invStatus = ''; state.filters.invBc = '';
+      renderInventori(main);
+    });
+    main.querySelectorAll('[data-lok]').forEach(btn => btn.addEventListener('click', () => { state.filters.invLok = btn.dataset.lok; renderInventori(main); }));
+    document.getElementById('btn-add-mesin').addEventListener('click', () => openMesinForm());
+    const emptyAdd = document.getElementById('btn-empty-add');
+    if (emptyAdd) emptyAdd.addEventListener('click', () => openMesinForm());
+    document.getElementById('btn-inv-csv').addEventListener('click', () => exportTable('inventori', 'csv'));
+
+    main.querySelectorAll('[data-detail]').forEach(btn => btn.addEventListener('click', () => {
+      const m = state.mesin.find(x => x.id_mesin === btn.dataset.detail);
+      if (m) openMesinDetail(m);
+    }));
+    main.querySelectorAll('[data-print-m]').forEach(btn => btn.addEventListener('click', () => {
+      const m = state.mesin.find(x => x.id_mesin === btn.dataset.printM);
+      if (m) printMesinLabel(m);
+    }));
+  }
+
+  function printMesinLabel(m) {
+    const bc = bcById(m.id_dokumen_bc);
+    window.StrukUI.pratinjau({
+      kodeTemplate: 'MESIN_LABEL',
+      judul: 'Cetak Label QR Mesin: ' + m.kode_barang,
+      data: {
+        KODE_BARANG: m.kode_barang,
+        NAMA_INDONESIA: m.nama_indonesia || m.nama_barang,
+        SN_INTERNAL: m.sn_internal,
+        SN_ORIGINAL: m.sn_original || '-',
+        LOKATOR_NAMA: lokLabel(m.lokator_id),
+        STATUS: I18N.statusLabel(m.status_kondisi),
+        JENIS_BC: bc ? bc.jenis_bc : '-',
+        TIPE: m.tipe || '-',
+        MEREK: m.merek || '-',
+        QR_VALUE: m.qr_value || ('WMS:' + m.kode_barang + ':' + m.sn_internal),
+        BARCODE_VALUE: m.sn_internal || m.kode_barang
+      }
+    });
+  }
+
+  function openMesinDetail(m) {
+    const bc = bcById(m.id_dokumen_bc);
+    const history = state.transaksi.filter(t => t.id_mesin === m.id_mesin || t.sn_internal === m.sn_internal).slice(0, 10);
+    openModal(`Detail Mesin: ${m.kode_barang}`, `
+      <div class="two-col">
+        <div>
+          ${m.foto_url ? `<img src="${escapeAttr(m.foto_url)}" alt="${escapeAttr(m.nama_indonesia)}" style="width:100%;max-height:220px;object-fit:cover;border-radius:8px;border:1px solid #e2e8f0;margin-bottom:12px;">` : ''}
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:13px;">
+            <div><strong>Kode</strong><div class="tabular">${escapeHtml(m.kode_barang)}</div></div>
+            <div><strong>Status</strong><div>${statusPill(m.status_kondisi)}</div></div>
+            <div><strong>Nama Indonesia</strong><div>${escapeHtml(m.nama_indonesia || m.nama_barang)}</div></div>
+            <div><strong>QTY</strong><div class="tabular">${escapeHtml(m.qty)} ${escapeHtml(m.satuan || '')}</div></div>
+            <div><strong>SN Internal</strong><div class="tabular">${escapeHtml(m.sn_internal)}</div></div>
+            <div><strong>SN Original</strong><div class="tabular">${escapeHtml(m.sn_original || '-')}</div></div>
+            <div><strong>Tipe / Merek</strong><div>${escapeHtml(m.tipe || '-')} / ${escapeHtml(m.merek || '-')}</div></div>
+            <div><strong>Lokator</strong><div>${escapeHtml(lokLabel(m.lokator_id))}</div></div>
+            <div><strong>Dokumen BC</strong><div>${bc ? `${escapeHtml(bc.jenis_bc)} · ${escapeHtml(bc.no_aju)}` : '-'}</div></div>
+            <div><strong>ATA</strong><div class="tabular">${bc ? escapeHtml(bc.ata || '-') : '-'}</div></div>
+          </div>
+          ${canSeePrices() ? `
+            <div class="notice-banner notice-warn" style="margin-top:12px;">
+              <span>Harga (Owner/Manajer): <strong class="tabular">${escapeHtml(formatMoney(m.harga_usd, m.harga_idr))}</strong></span>
+            </div>` : `
+            <div class="notice-banner notice-info" style="margin-top:12px;">
+              <span>${escapeHtml(I18N.t('hargaDisembunyikan'))}</span>
+            </div>`}
+          <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;">
+            <button type="button" class="btn btn-secondary btn-sm" id="mdl-edit-m">Edit Data</button>
+            <button type="button" class="btn btn-primary btn-sm" id="mdl-print-m">${escapeHtml(I18N.t('cetakLabelQr'))}</button>
+          </div>
+        </div>
+        <div>
+          <h3 style="margin:0 0 8px;font-size:14px;">Riwayat Pergerakan</h3>
+          ${history.length ? history.map(h => `
+            <div style="padding:8px 0;border-bottom:1px solid #e2e8f0;font-size:12px;">
+              <div><strong>${escapeHtml(h.jenis_transaksi)}</strong> · <span class="tabular">${escapeHtml(h.tanggal)}</span></div>
+              <div style="color:#475569;">${escapeHtml(lokLabel(h.lokator_asal))} → ${escapeHtml(lokLabel(h.lokator_tujuan))} (QTY: ${h.qty})</div>
+            </div>`).join('') : '<p style="font-size:12px;color:#64748b;">Belum ada riwayat mutasi.</p>'}
+        </div>
+      </div>
+    `);
+    document.getElementById('mdl-edit-m').addEventListener('click', () => openMesinForm(m));
+    document.getElementById('mdl-print-m').addEventListener('click', () => printMesinLabel(m));
+  }
+
+  function openMesinForm(existing) {
+    const m = existing || {};
+    const showPrice = canSeePrices();
+    openModal(existing ? 'Edit Data Mesin' : I18N.t('tambahMesin'), `
+      <form id="form-mesin">
+        <div class="form-grid form-grid-2">
+          <div class="field-group"><label for="fm-kode">${escapeHtml(I18N.t('kodeBarang'))} *</label><input id="fm-kode" type="text" required value="${escapeAttr(m.kode_barang || '')}"></div>
+          <div class="field-group"><label for="fm-nama">${escapeHtml(I18N.t('namaBarang'))} *</label><input id="fm-nama" type="text" required value="${escapeAttr(m.nama_barang || '')}"></div>
+          <div class="field-group"><label for="fm-nama-id">${escapeHtml(I18N.t('namaIndonesia'))}</label><input id="fm-nama-id" type="text" value="${escapeAttr(m.nama_indonesia || '')}"></div>
+          <div class="field-group"><label for="fm-satuan">${escapeHtml(I18N.t('satuan'))}</label><input id="fm-satuan" type="text" value="${escapeAttr(m.satuan || 'Unit')}"></div>
+          <div class="field-group"><label for="fm-sn-int">${escapeHtml(I18N.t('snInternal'))}</label><input id="fm-sn-int" type="text" value="${escapeAttr(m.sn_internal || '')}"></div>
+          <div class="field-group"><label for="fm-sn-org">${escapeHtml(I18N.t('snOriginal'))}</label><input id="fm-sn-org" type="text" value="${escapeAttr(m.sn_original || '')}"></div>
+          <div class="field-group"><label for="fm-tipe">${escapeHtml(I18N.t('tipe'))}</label><input id="fm-tipe" type="text" value="${escapeAttr(m.tipe || '')}"></div>
+          <div class="field-group"><label for="fm-merek">${escapeHtml(I18N.t('merek'))}</label><input id="fm-merek" type="text" value="${escapeAttr(m.merek || '')}"></div>
+          <div class="field-group">
+            <label for="fm-lok">${escapeHtml(I18N.t('lokator'))}</label>
+            <select id="fm-lok">${state.lokator.map(l => `<option value="${escapeAttr(l.lokator_id)}" ${m.lokator_id === l.lokator_id ? 'selected' : ''}>${escapeHtml(I18N.lokatorName(l))}</option>`).join('')}</select>
+          </div>
+          <div class="field-group"><label for="fm-qty">${escapeHtml(I18N.t('qty'))}</label><input id="fm-qty" type="number" min="0" value="${escapeAttr(m.qty !== undefined ? m.qty : 1)}" ${existing ? 'disabled' : ''}></div>
+          <div class="field-group">
+            <label for="fm-bc">${escapeHtml(I18N.t('dokBc'))}</label>
+            <select id="fm-bc"><option value="">-- Tanpa Dokumen BC --</option>${state.dokumenBc.map(b => `<option value="${escapeAttr(b.id_dokumen_bc)}" ${m.id_dokumen_bc === b.id_dokumen_bc ? 'selected' : ''}>${escapeHtml(b.jenis_bc)} · ${escapeHtml(b.no_aju)}</option>`).join('')}</select>
+          </div>
+          <div class="field-group">
+            <label for="fm-foto">Upload Foto Mesin (Kamera HP)</label>
+            <input id="fm-foto" type="file" accept="image/*" capture="environment">
+          </div>
+        </div>
+        ${showPrice ? `
+          <div class="price-gate-box" style="margin-top:8px;">
+            <div class="price-gate-head"><span>Input Harga</span><span class="pill pill-lock">${escapeHtml(I18N.t('ownerManagerOnly'))}</span></div>
+            <div class="form-grid form-grid-2">
+              <div class="field-group" style="margin:0;"><label for="fm-usd">Harga USD (BC 2.3)</label><input id="fm-usd" type="number" min="0" step="0.01" value="${escapeAttr(m.harga_usd || 0)}"></div>
+              <div class="field-group" style="margin:0;"><label for="fm-idr">Harga IDR (BC 4.0)</label><input id="fm-idr" type="number" min="0" value="${escapeAttr(m.harga_idr || 0)}"></div>
+            </div>
+          </div>` : ''}
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
+          <button type="button" class="btn btn-secondary" id="fm-cancel">${escapeHtml(I18N.t('batal'))}</button>
+          <button type="submit" class="btn btn-primary">${escapeHtml(I18N.t('simpan'))}</button>
+        </div>
+      </form>
+    `);
+
+    document.getElementById('fm-cancel').addEventListener('click', closeModal);
+    document.getElementById('form-mesin').addEventListener('submit', async e => {
+      e.preventDefault();
+      let fotoUrl = m.foto_url || '';
+      const fileInp = document.getElementById('fm-foto');
+      if (fileInp.files && fileInp.files[0]) {
+        const compressed = await compressImage(fileInp.files[0]);
+        if (state.preview) {
+          fotoUrl = compressed;
+        } else {
+          const up = await API.call('uploadFoto', { base64: compressed, kategori: 'Foto_Mesin', filename: fileInp.files[0].name });
+          if (up.success) fotoUrl = up.data.url;
+        }
+      }
+      const payload = {
+        id_mesin: m.id_mesin || '',
+        kode_barang: document.getElementById('fm-kode').value.trim().toUpperCase(),
+        nama_barang: document.getElementById('fm-nama').value.trim(),
+        nama_indonesia: document.getElementById('fm-nama-id').value.trim(),
+        satuan: document.getElementById('fm-satuan').value.trim() || 'Unit',
+        sn_internal: document.getElementById('fm-sn-int').value.trim().toUpperCase(),
+        sn_original: document.getElementById('fm-sn-org').value.trim(),
+        tipe: document.getElementById('fm-tipe').value.trim(),
+        merek: document.getElementById('fm-merek').value.trim(),
+        lokator_id: document.getElementById('fm-lok').value,
+        qty: Number(document.getElementById('fm-qty').value) || 0,
+        id_dokumen_bc: document.getElementById('fm-bc').value,
+        foto_url: fotoUrl
+      };
+      if (showPrice) {
+        payload.harga_usd = Number(document.getElementById('fm-usd').value) || 0;
+        payload.harga_idr = Number(document.getElementById('fm-idr').value) || 0;
+      }
+
+      if (state.preview) {
+        if (existing) {
+          Object.assign(existing, payload);
+        } else {
+          state.mesin.unshift({ ...payload, id_mesin: 'MSN-' + Date.now(), status_kondisi: payload.lokator_id === 'LOK-RSK' ? 'Rusak' : payload.lokator_id === 'LOK-SLO' ? 'Di Solo' : 'Aktif' });
+        }
+        toast('Data mesin tersimpan (pratinjau).', 'success');
+        closeModal();
+        renderCurrentRoute();
+        return;
+      }
+
+      const res = await API.call('saveMesin', payload);
+      if (!res.success) { toast(res.message, 'error'); return; }
+      toast(res.message || 'Tersimpan.', 'success');
+      closeModal();
+      await bootFromServer();
+    });
+  }
+
+  function renderTransaksi(main) {
+    const tabs = [
+      { id: 'Pemasukan', label: I18N.t('pemasukan'), cls: '' },
+      { id: 'Pengeluaran', label: I18N.t('pengeluaran'), cls: '' },
+      { id: 'Pindah Lokasi', label: I18N.t('pindahLokasi'), cls: '' },
+      { id: 'Ke Solo', label: I18N.t('keSolo'), cls: 'tab-amber' },
+      { id: 'Pindah ke Rusak', label: I18N.t('keRusak'), cls: 'tab-danger' }
+    ];
+    const active = state.filters.trxTab;
+    const isRusak = active === 'Pindah ke Rusak';
+    const isSolo = active === 'Ke Solo';
+
+    main.innerHTML = `
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">${escapeHtml(I18N.t('navTransaksi'))}</h1>
+          <p class="page-desc">Catat pemasukan, pengeluaran, pindah lokator, mutasi ke Solo, dan pemindahan ke lokator Rusak.</p>
+        </div>
+      </div>
+
+      <div class="tabs" role="tablist">
+        ${tabs.map(t => `<button type="button" role="tab" class="tab-btn ${t.cls} ${active === t.id ? 'active' : ''}" data-tt="${t.id}">${escapeHtml(t.label)}</button>`).join('')}
+      </div>
+
+      <section class="card" style="max-width:760px;">
+        <form id="form-trx">
+          <div class="form-grid form-grid-2">
+            <div class="field-group">
+              <label for="trx-mesin">Pilih Mesin *</label>
+              <select id="trx-mesin" required>
+                <option value="">-- Pilih mesin --</option>
+                ${state.mesin.map(m => `<option value="${escapeAttr(m.id_mesin)}">${escapeHtml(m.kode_barang)} · ${escapeHtml(m.sn_internal)} (Stok: ${m.qty} · ${escapeHtml(lokLabel(m.lokator_id))})</option>`).join('')}
+              </select>
+            </div>
+            <div class="field-group">
+              <label for="trx-tgl">Tanggal Transaksi *</label>
+              <input id="trx-tgl" type="date" required value="${new Date().toISOString().slice(0, 10)}">
+            </div>
+            <div class="field-group">
+              <label for="trx-qty">${escapeHtml(I18N.t('qty'))} *</label>
+              <input id="trx-qty" type="number" min="1" value="1" required>
+            </div>
+            ${active === 'Pemasukan' || active === 'Pindah Lokasi' ? `
+              <div class="field-group">
+                <label for="trx-tujuan">Lokator Tujuan *</label>
+                <select id="trx-tujuan" required>${state.lokator.map(l => `<option value="${escapeAttr(l.lokator_id)}">${escapeHtml(I18N.lokatorName(l))}</option>`).join('')}</select>
+              </div>` : isSolo ? `<div class="field-group"><label>Lokator Tujuan</label><input type="text" value="Solo (Eksternal)" disabled></div>`
+              : isRusak ? `<div class="field-group"><label>Lokator Tujuan</label><input type="text" value="Rusak" disabled></div>` : ''}
+            ${active === 'Pemasukan' ? `
+              <div class="field-group">
+                <label for="trx-bc">Dokumen Aju / BC</label>
+                <select id="trx-bc"><option value="">-- Opsional --</option>${state.dokumenBc.map(b => `<option value="${escapeAttr(b.id_dokumen_bc)}">${escapeHtml(b.jenis_bc)} · ${escapeHtml(b.no_aju)}</option>`).join('')}</select>
+              </div>` : ''}
+            <div class="field-group">
+              <label for="trx-foto">Foto Bukti (Kamera HP)</label>
+              <input id="trx-foto" type="file" accept="image/*" capture="environment">
+            </div>
+          </div>
+          <div class="field-group">
+            <label for="trx-ket">Keterangan / No. Surat Jalan / Alasan Kerusakan</label>
+            <textarea id="trx-ket" placeholder="Tulis keterangan transaksi..."></textarea>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;">
+            <button type="submit" class="btn ${isRusak ? 'btn-danger' : 'btn-primary'}">Simpan ${escapeHtml(active)}</button>
+          </div>
+        </form>
+      </section>
+    `;
+
+    main.querySelectorAll('[data-tt]').forEach(btn => btn.addEventListener('click', () => {
+      state.filters.trxTab = btn.dataset.tt;
+      renderTransaksi(main);
+    }));
+
+    document.getElementById('form-trx').addEventListener('submit', async e => {
+      e.preventDefault();
+      const idMesin = document.getElementById('trx-mesin').value;
+      const qty = Number(document.getElementById('trx-qty').value) || 0;
+      const target = state.mesin.find(m => m.id_mesin === idMesin);
+      if (!target) { toast('Pilih mesin terlebih dahulu.', 'error'); return; }
+      if (active === 'Pengeluaran' && qty > Number(target.qty)) {
+        toast(`Stok tidak mencukupi. Stok tersedia: ${target.qty}`, 'error');
+        return;
+      }
+
+      const payload = {
+        jenis_transaksi: active,
+        id_mesin: idMesin,
+        tanggal: document.getElementById('trx-tgl').value,
+        qty,
+        lokator_tujuan: document.getElementById('trx-tujuan') ? document.getElementById('trx-tujuan').value : (isSolo ? 'LOK-SLO' : isRusak ? 'LOK-RSK' : target.lokator_id),
+        id_dokumen_bc: document.getElementById('trx-bc') ? document.getElementById('trx-bc').value : '',
+        keterangan: document.getElementById('trx-ket').value.trim()
+      };
+
+      const fileInp = document.getElementById('trx-foto');
+      if (fileInp.files && fileInp.files[0]) {
+        const compressed = await compressImage(fileInp.files[0]);
+        if (!state.preview) {
+          const up = await API.call('uploadFoto', { base64: compressed, kategori: 'Lampiran_Transaksi', filename: fileInp.files[0].name });
+          if (up.success) payload.foto_bukti_url = up.data.url;
+        }
+      }
+
+      if (state.preview) {
+        const asal = target.lokator_id;
+        if (active === 'Pemasukan') { target.qty += qty; target.lokator_id = payload.lokator_tujuan; target.status_kondisi = 'Aktif'; }
+        else if (active === 'Pengeluaran') { target.qty -= qty; }
+        else { target.lokator_id = payload.lokator_tujuan; target.status_kondisi = isRusak ? 'Rusak' : isSolo ? 'Di Solo' : 'Aktif'; }
+        state.transaksi.unshift({
+          id_transaksi: 'TRX-' + Date.now().toString().slice(-5),
+          tanggal: payload.tanggal,
+          jenis_transaksi: active,
+          id_mesin: target.id_mesin,
+          kode_barang: target.kode_barang,
+          sn_internal: target.sn_internal,
+          qty,
+          lokator_asal: asal,
+          lokator_tujuan: target.lokator_id,
+          keterangan: payload.keterangan,
+          dibuat_oleh: state.user.username
+        });
+        toast('Transaksi dicatat (pratinjau).', 'success');
+        renderDashboard(main);
+        return;
+      }
+
+      const res = await API.call('saveTransaksi', payload);
+      if (!res.success) { toast(res.message, 'error'); return; }
+      toast(res.message, 'success');
+      await bootFromServer();
+    });
+  }
+
+  function renderSto(main) {
+    const canApprove = canSeePrices();
+    const total = state.sto.length;
+    const draft = state.sto.filter(s => s.status_approval === 'Draft').length;
+    const selisih = state.sto.filter(s => Number(s.selisih) !== 0).length;
+
+    main.innerHTML = `
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">${escapeHtml(I18N.t('navSto'))}</h1>
+          <p class="page-desc">Verifikasi stok fisik dengan foto mesin dan validasi selisih oleh Manajer/Owner.</p>
+        </div>
+        <div class="page-actions">
+          <button type="button" class="btn btn-primary" id="btn-add-sto">Input Hasil STO</button>
+        </div>
+      </div>
+
+      <section class="kpi-grid" style="grid-template-columns:repeat(3,minmax(0,1fr));">
+        <div class="kpi-card"><span class="kpi-label">Total Baris STO</span><span class="kpi-value">${total}</span></div>
+        <div class="kpi-card kpi-amber"><span class="kpi-label">Menunggu Approval</span><span class="kpi-value">${draft}</span></div>
+        <div class="kpi-card kpi-danger"><span class="kpi-label">Ada Selisih</span><span class="kpi-value">${selisih}</span></div>
+      </section>
+
+      ${state.sto.length ? `
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>ID STO</th><th>Tanggal</th><th>Kode / SN</th><th>Lokator</th><th>Sistem</th><th>Fisik</th><th>Selisih</th><th>Kondisi</th><th>Status</th><th>Aksi</th></tr>
+            </thead>
+            <tbody>
+              ${state.sto.map(s => `
+                <tr>
+                  <td class="tabular"><strong>${escapeHtml(s.id_sto)}</strong></td>
+                  <td class="tabular">${escapeHtml(s.tanggal_sto)}</td>
+                  <td class="tabular">${escapeHtml(s.kode_barang)} / ${escapeHtml(s.sn_internal)}</td>
+                  <td>${escapeHtml(lokLabel(s.lokator_id))}</td>
+                  <td class="tabular">${s.stok_sistem}</td>
+                  <td class="tabular"><strong>${s.stok_fisik}</strong></td>
+                  <td><span class="pill ${Number(s.selisih) === 0 ? 'pill-aktif' : 'pill-rusak'} tabular">${Number(s.selisih) > 0 ? '+' : ''}${s.selisih}</span></td>
+                  <td>${statusPill(s.kondisi_fisik)}</td>
+                  <td><span class="pill ${s.status_approval === 'Disetujui' ? 'pill-aktif' : s.status_approval === 'Ditolak' ? 'pill-rusak' : 'pill-solo'}">${escapeHtml(s.status_approval)}</span></td>
+                  <td>${canApprove && s.status_approval === 'Draft' ? `<button type="button" class="btn btn-primary btn-sm" data-review-sto="${escapeAttr(s.id_sto)}">Review</button>` : '-'}</td>
+                </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>
+      ` : `<div class="empty-state"><h3>Belum ada data STO</h3><p>Mulai pencatatan Stock Opname pertama untuk verifikasi fisik.</p></div>`}
+    `;
+
+    document.getElementById('btn-add-sto').addEventListener('click', openStoForm);
+    main.querySelectorAll('[data-review-sto]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const s = state.sto.find(x => x.id_sto === btn.dataset.reviewSto);
+        if (s) openStoReview(s);
+      });
+    });
+  }
+
+  function openStoForm() {
+    openModal('Input Stock Opname (STO)', `
+      <form id="form-sto">
+        <div class="field-group">
+          <label for="sto-mesin">Mesin *</label>
+          <select id="sto-mesin" required>
+            <option value="">-- Pilih mesin --</option>
+            ${state.mesin.map(m => `<option value="${escapeAttr(m.id_mesin)}" data-sys="${m.qty}">${escapeHtml(m.kode_barang)} · ${escapeHtml(m.sn_internal)} (Sistem: ${m.qty})</option>`).join('')}
+          </select>
+        </div>
+        <div class="form-grid form-grid-2">
+          <div class="field-group"><label for="sto-fisik">${escapeHtml(I18N.t('stokFisik'))} *</label><input id="sto-fisik" type="number" min="0" value="0" required></div>
+          <div class="field-group">
+            <label for="sto-kondisi">Kondisi Fisik</label>
+            <select id="sto-kondisi"><option value="Aktif">Aktif</option><option value="Rusak">Rusak</option></select>
+          </div>
+        </div>
+        <div class="field-group"><label for="sto-foto">Foto Fisik STO (Kamera HP)</label><input id="sto-foto" type="file" accept="image/*" capture="environment"></div>
+        <div class="field-group"><label for="sto-catatan">Catatan Pemeriksaan</label><textarea id="sto-catatan"></textarea></div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button type="button" class="btn btn-secondary" id="sto-cancel">${escapeHtml(I18N.t('batal'))}</button>
+          <button type="submit" class="btn btn-primary">Simpan Draft STO</button>
+        </div>
+      </form>
+    `);
+    document.getElementById('sto-cancel').addEventListener('click', closeModal);
+    document.getElementById('form-sto').addEventListener('submit', async e => {
+      e.preventDefault();
+      const m = state.mesin.find(x => x.id_mesin === document.getElementById('sto-mesin').value);
+      if (!m) return;
+      const fisik = Number(document.getElementById('sto-fisik').value);
+      let fotoUrl = '';
+      const f = document.getElementById('sto-foto').files[0];
+      if (f) {
+        const compressed = await compressImage(f);
+        if (state.preview) fotoUrl = compressed;
+        else {
+          const up = await API.call('uploadFoto', { base64: compressed, kategori: 'Foto_STO', filename: f.name });
+          if (up.success) fotoUrl = up.data.url;
+        }
+      }
+      const payload = {
+        id_mesin: m.id_mesin,
+        kode_barang: m.kode_barang,
+        sn_internal: m.sn_internal,
+        lokator_id: m.lokator_id,
+        stok_sistem: Number(m.qty) || 0,
+        stok_fisik: fisik,
+        kondisi_fisik: document.getElementById('sto-kondisi').value,
+        foto_sto_url: fotoUrl,
+        catatan: document.getElementById('sto-catatan').value.trim()
+      };
+      if (state.preview) {
+        state.sto.unshift({ ...payload, id_sto: 'STO-' + Date.now().toString().slice(-5), tanggal_sto: new Date().toISOString().slice(0, 10), selisih: fisik - payload.stok_sistem, petugas: state.user.username, status_approval: 'Draft' });
+        toast('Draft STO tersimpan (pratinjau).', 'success');
+        closeModal();
+        renderCurrentRoute();
+        return;
+      }
+      const res = await API.call('saveSto', payload);
+      if (!res.success) { toast(res.message, 'error'); return; }
+      toast(res.message, 'success');
+      closeModal();
+      await bootFromServer();
+    });
+  }
+
+  function openStoReview(s) {
+    const m = state.mesin.find(x => x.id_mesin === s.id_mesin);
+    openModal(`Review Approval STO: ${s.id_sto}`, `
+      <div class="two-col">
+        <div>
+          <div class="form-grid form-grid-2">
+            <div class="card" style="padding:10px;text-align:center;">
+              <div style="font-size:11px;font-weight:600;margin-bottom:6px;">Foto Master Sistem</div>
+              ${m && m.foto_url ? `<img src="${escapeAttr(m.foto_url)}" alt="Foto master" style="width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:6px;">` : `<div style="padding:28px 8px;background:#f1f5f9;border-radius:6px;font-size:12px;color:#64748b;">Tidak ada foto</div>`}
+            </div>
+            <div class="card" style="padding:10px;text-align:center;">
+              <div style="font-size:11px;font-weight:600;margin-bottom:6px;">Foto Fisik STO</div>
+              ${s.foto_sto_url ? `<img src="${escapeAttr(s.foto_sto_url)}" alt="Foto STO" style="width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:6px;">` : `<div style="padding:28px 8px;background:#f1f5f9;border-radius:6px;font-size:12px;color:#64748b;">Belum diunggah</div>`}
+            </div>
+          </div>
+          <p style="font-size:12px;color:#475569;margin-top:10px;"><strong>Catatan Operator:</strong> ${escapeHtml(s.catatan || '-')}</p>
+        </div>
+        <div>
+          <div class="kpi-grid" style="grid-template-columns:repeat(3,1fr);margin-bottom:12px;">
+            <div class="kpi-card"><span class="kpi-label">Sistem</span><span class="kpi-value">${s.stok_sistem}</span></div>
+            <div class="kpi-card"><span class="kpi-label">Fisik</span><span class="kpi-value">${s.stok_fisik}</span></div>
+            <div class="kpi-card kpi-danger"><span class="kpi-label">Selisih</span><span class="kpi-value">${s.selisih}</span></div>
+          </div>
+          <div class="field-group">
+            <label for="sto-rev-note">Catatan Reviewer (wajib jika menolak)</label>
+            <textarea id="sto-rev-note" placeholder="Tulis hasil verifikasi atau alasan penolakan..."></textarea>
+          </div>
+          <div style="display:flex;gap:8px;justify-content:flex-end;">
+            <button type="button" class="btn btn-danger-outline" id="btn-sto-reject">${escapeHtml(I18N.t('tolak'))}</button>
+            <button type="button" class="btn btn-success" id="btn-sto-approve">${escapeHtml(I18N.t('setujui'))}</button>
+          </div>
+        </div>
+      </div>
+    `);
+
+    const decide = async decision => {
+      const note = document.getElementById('sto-rev-note').value.trim();
+      if (decision === 'Ditolak' && !note) { toast('Alasan penolakan wajib diisi.', 'error'); return; }
+      if (state.preview) {
+        s.status_approval = decision;
+        if (decision === 'Disetujui' && m) {
+          m.qty = s.stok_fisik;
+          m.status_kondisi = s.kondisi_fisik === 'Rusak' ? 'Rusak' : 'Aktif';
+          if (s.kondisi_fisik === 'Rusak') m.lokator_id = 'LOK-RSK';
+        }
+        toast('STO ' + decision.toLowerCase() + ' (pratinjau).', 'success');
+        closeModal();
+        renderCurrentRoute();
+        return;
+      }
+      const res = await API.call('approveSto', { id_sto: s.id_sto, decision, catatan: note });
+      if (!res.success) { toast(res.message, 'error'); return; }
+      toast(res.message, 'success');
+      closeModal();
+      await bootFromServer();
+    };
+
+    document.getElementById('btn-sto-reject').addEventListener('click', () => decide('Ditolak'));
+    document.getElementById('btn-sto-approve').addEventListener('click', () => decide('Disetujui'));
+  }
+
+  function renderMaster(main) {
+    const tab = state.filters.masterTab;
+    const isOwner = state.user && state.user.role === 'Owner';
+    const showPrice = canSeePrices();
+
+    main.innerHTML = `
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">${escapeHtml(I18N.t('navMaster'))}</h1>
+          <p class="page-desc">Kelola Lokator, Supplier, Dokumen Aju / BC, dan utilitas Migrasi Database.</p>
+        </div>
+      </div>
+
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" class="tab-btn ${tab === 'bc' ? 'active' : ''}" data-mt="bc">Dokumen Aju / BC</button>
+        <button type="button" role="tab" class="tab-btn ${tab === 'lokator' ? 'active' : ''}" data-mt="lokator">Lokator (${state.lokator.length})</button>
+        <button type="button" role="tab" class="tab-btn ${tab === 'supplier' ? 'active' : ''}" data-mt="supplier">Supplier (${state.supplier.length})</button>
+        ${isOwner ? `<button type="button" role="tab" class="tab-btn ${tab === 'migrasi' ? 'active' : ''}" data-mt="migrasi">Migrasi Database</button>` : ''}
+      </div>
+
+      <div id="master-body"></div>
+    `;
+
+    main.querySelectorAll('[data-mt]').forEach(btn => btn.addEventListener('click', () => { state.filters.masterTab = btn.dataset.mt; renderMaster(main); }));
+    const body = document.getElementById('master-body');
+
+    if (tab === 'lokator') {
+      body.innerHTML = `
+        <div style="display:flex;justify-content:flex-end;margin-bottom:10px;gap:8px;">
+          <button type="button" class="btn btn-secondary" data-go="barcode">Cetak Barcode Semua Lokator</button>
+          <button type="button" class="btn btn-primary" id="btn-add-lok">Tambah Lokator</button>
+        </div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Kode</th><th>Nama Indonesia</th><th>Nama Mandarin (中文)</th><th>Kategori</th><th>Aksi</th></tr></thead>
+          <tbody>${state.lokator.map(l => `
+            <tr>
+              <td class="tabular"><strong>${escapeHtml(l.kode_lokator)}</strong></td>
+              <td>${escapeHtml(l.nama_lokator)}</td>
+              <td>${escapeHtml(l.nama_lokator_zh)}</td>
+              <td><span class="pill ${l.kategori === 'Rusak' ? 'pill-rusak' : l.kategori === 'Eksternal' ? 'pill-solo' : 'pill-bc40'}">${escapeHtml(l.kategori)}</span></td>
+              <td><button type="button" class="btn btn-secondary btn-sm" data-bc-lok="${escapeAttr(l.lokator_id)}">Cetak Barcode</button></td>
+            </tr>`).join('')}
+          </tbody>
+        </table></div>
+      `;
+      body.querySelector('[data-go="barcode"]').addEventListener('click', () => navigate('barcode'));
+      body.querySelectorAll('[data-bc-lok]').forEach(btn => btn.addEventListener('click', () => printLokatorBarcode(btn.dataset.bcLok)));
+      document.getElementById('btn-add-lok').addEventListener('click', openLokatorForm);
+    } else if (tab === 'supplier') {
+      body.innerHTML = `
+        <div style="display:flex;justify-content:flex-end;margin-bottom:10px;">
+          <button type="button" class="btn btn-primary" id="btn-add-sup">Tambah Supplier</button>
+        </div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Nama Supplier</th><th>Asal</th><th>Negara</th><th>Kontak</th><th>Alamat</th></tr></thead>
+          <tbody>${state.supplier.map(s => `
+            <tr><td><strong>${escapeHtml(s.nama_supplier)}</strong></td><td>${escapeHtml(s.asal_supplier)}</td><td>${escapeHtml(s.negara)}</td><td class="tabular">${escapeHtml(s.kontak)}</td><td>${escapeHtml(s.alamat)}</td></tr>`).join('') || '<tr><td colspan="5">Belum ada data supplier.</td></tr>'}
+          </tbody>
+        </table></div>
+      `;
+      document.getElementById('btn-add-sup').addEventListener('click', openSupplierForm);
+    } else if (tab === 'migrasi' && isOwner) {
+      body.innerHTML = `
+        <section class="card" style="max-width:720px;">
+          <h2 class="card-title">Migrasi &amp; Delta-Sync Spreadsheet Lama</h2>
+          <p class="card-sub" style="margin-bottom:12px;">Spreadsheet sumber hanya dibaca, tidak pernah diubah. Jalankan Dry-Run (Pindai) terlebih dahulu sebelum sinkronisasi.</p>
+          <div class="field-group">
+            <label for="mig-src">ID atau URL Spreadsheet LAMA</label>
+            <input id="mig-src" type="text" placeholder="https://docs.google.com/spreadsheets/d/...">
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+            <button type="button" class="btn btn-secondary" id="btn-mig-dry">Pindai (Dry-Run)</button>
+            <button type="button" class="btn btn-primary" id="btn-mig-run">Jalankan Migrasi</button>
+          </div>
+          <div id="mig-result"></div>
+        </section>
+      `;
+      const runMig = async dryRun => {
+        const src = document.getElementById('mig-src').value.trim();
+        if (!src) { toast('Masukkan ID atau URL spreadsheet lama.', 'error'); return; }
+        if (state.preview) {
+          toast('Migrasi memerlukan koneksi backend GAS aktif.', 'warning');
+          return;
+        }
+        const res = await API.call('migrasi.run', { sourceIdOrUrl: src, dryRun });
+        if (!res.success) { toast(res.message, 'error'); return; }
+        document.getElementById('mig-result').innerHTML = `
+          <div class="table-wrap"><table class="compact-table">
+            <thead><tr><th>Sheet</th><th>Ditambah</th><th>Diperbarui</th><th>Dilewati</th></tr></thead>
+            <tbody>${(res.data.results || []).map(r => `<tr><td>${escapeHtml(r.target)}</td><td class="tabular">${r.inserted}</td><td class="tabular">${r.updated}</td><td class="tabular">${r.skipped}</td></tr>`).join('')}</tbody>
+          </table></div>
+        `;
+        toast(dryRun ? 'Dry-run selesai.' : 'Migrasi selesai.', 'success');
+      };
+      document.getElementById('btn-mig-dry').addEventListener('click', () => runMig(true));
+      document.getElementById('btn-mig-run').addEventListener('click', () => runMig(false));
+    } else {
+      body.innerHTML = `
+        <div style="display:flex;justify-content:flex-end;margin-bottom:10px;">
+          <button type="button" class="btn btn-primary" id="btn-add-bc">Tambah Dokumen BC</button>
+        </div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Jenis BC</th><th>No. Aju</th><th>Tgl Aju</th><th>No. Pendaftaran</th><th>Tgl BC</th><th>ATA</th>${showPrice ? '<th>Harga Total (Owner/Manajer)</th>' : ''}</tr></thead>
+          <tbody>${state.dokumenBc.map(b => `
+            <tr>
+              <td>${bcPill(b.jenis_bc)}</td>
+              <td class="tabular"><strong>${escapeHtml(b.no_aju)}</strong></td>
+              <td class="tabular">${escapeHtml(b.tgl_aju)}</td>
+              <td class="tabular">${escapeHtml(b.no_pendaftaran)}</td>
+              <td class="tabular">${escapeHtml(b.tgl_bc)}</td>
+              <td class="tabular">${escapeHtml(b.ata)}</td>
+              ${showPrice ? `<td class="tabular"><strong>${escapeHtml(formatMoney(b.harga_total_usd, b.harga_total_idr))}</strong></td>` : ''}
+            </tr>`).join('') || '<tr><td colspan="7">Belum ada dokumen BC.</td></tr>'}
+          </tbody>
+        </table></div>
+      `;
+      document.getElementById('btn-add-bc').addEventListener('click', openBcForm);
+    }
+  }
+
+  function openLokatorForm() {
+    openModal('Tambah Lokator', `
+      <form id="form-lok">
+        <div class="form-grid form-grid-2">
+          <div class="field-group"><label for="fl-kode">Kode Lokator *</label><input id="fl-kode" type="text" required placeholder="Contoh: PR4"></div>
+          <div class="field-group"><label for="fl-kat">Kategori</label><select id="fl-kat"><option value="Produksi">Produksi</option><option value="Gudang">Gudang</option><option value="Rusak">Rusak</option><option value="Eksternal">Eksternal</option></select></div>
+          <div class="field-group"><label for="fl-nama">Nama Indonesia *</label><input id="fl-nama" type="text" required placeholder="Perakitan 4"></div>
+          <div class="field-group"><label for="fl-zh">Nama Mandarin (中文)</label><input id="fl-zh" type="text" placeholder="装配四线"></div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="submit" class="btn btn-primary">${escapeHtml(I18N.t('simpan'))}</button></div>
+      </form>
+    `);
+    document.getElementById('form-lok').addEventListener('submit', async e => {
+      e.preventDefault();
+      const payload = {
+        kode_lokator: document.getElementById('fl-kode').value.trim().toUpperCase(),
+        nama_lokator: document.getElementById('fl-nama').value.trim(),
+        nama_lokator_zh: document.getElementById('fl-zh').value.trim(),
+        kategori: document.getElementById('fl-kat').value
+      };
+      if (state.preview) {
+        state.lokator.push({ ...payload, lokator_id: 'LOK-' + payload.kode_lokator, aktif: 'TRUE' });
+        toast('Lokator ditambahkan (pratinjau).', 'success');
+        closeModal();
+        renderCurrentRoute();
+        return;
+      }
+      const res = await API.call('saveLokator', payload);
+      if (!res.success) { toast(res.message, 'error'); return; }
+      toast(res.message, 'success');
+      closeModal();
+      await bootFromServer();
+    });
+  }
+
+  function openSupplierForm() {
+    openModal('Tambah Supplier', `
+      <form id="form-sup">
+        <div class="form-grid form-grid-2">
+          <div class="field-group"><label for="fs-nama">Nama Supplier *</label><input id="fs-nama" type="text" required></div>
+          <div class="field-group"><label for="fs-asal">Asal</label><select id="fs-asal"><option value="Lokal">Lokal</option><option value="Import">Import</option></select></div>
+          <div class="field-group"><label for="fs-neg">Negara</label><input id="fs-neg" type="text" value="Indonesia"></div>
+          <div class="field-group"><label for="fs-kon">Kontak</label><input id="fs-kon" type="text"></div>
+        </div>
+        <div class="field-group"><label for="fs-alm">Alamat</label><textarea id="fs-alm"></textarea></div>
+        <div style="display:flex;justify-content:flex-end;"><button type="submit" class="btn btn-primary">${escapeHtml(I18N.t('simpan'))}</button></div>
+      </form>
+    `);
+    document.getElementById('form-sup').addEventListener('submit', async e => {
+      e.preventDefault();
+      const payload = {
+        nama_supplier: document.getElementById('fs-nama').value.trim(),
+        asal_supplier: document.getElementById('fs-asal').value,
+        negara: document.getElementById('fs-neg').value.trim(),
+        kontak: document.getElementById('fs-kon').value.trim(),
+        alamat: document.getElementById('fs-alm').value.trim()
+      };
+      if (state.preview) {
+        state.supplier.push({ ...payload, id_supplier: 'SUP-' + Date.now(), aktif: 'TRUE' });
+        toast('Supplier ditambahkan (pratinjau).', 'success');
+        closeModal();
+        renderCurrentRoute();
+        return;
+      }
+      const res = await API.call('saveSupplier', payload);
+      if (!res.success) { toast(res.message, 'error'); return; }
+      toast(res.message, 'success');
+      closeModal();
+      await bootFromServer();
+    });
+  }
+
+  function openBcForm() {
+    const showPrice = canSeePrices();
+    openModal('Tambah Dokumen Aju / BC', `
+      <form id="form-bc">
+        <div class="form-grid form-grid-2">
+          <div class="field-group"><label for="fb-jenis">Jenis BC</label><select id="fb-jenis"><option value="BC 2.3">BC 2.3 (Import - USD)</option><option value="BC 4.0">BC 4.0 (Lokal - IDR)</option></select></div>
+          <div class="field-group"><label for="fb-aju">No. Aju *</label><input id="fb-aju" type="text" required></div>
+          <div class="field-group"><label for="fb-tgl-aju">Tgl Aju</label><input id="fb-tgl-aju" type="date"></div>
+          <div class="field-group"><label for="fb-daftar">No. Pendaftaran</label><input id="fb-daftar" type="text"></div>
+          <div class="field-group"><label for="fb-tgl-bc">Tgl BC</label><input id="fb-tgl-bc" type="date"></div>
+          <div class="field-group"><label for="fb-ata">ATA (Kedatangan Aktual)</label><input id="fb-ata" type="date"></div>
+          <div class="field-group"><label for="fb-sup">Supplier</label><select id="fb-sup"><option value="">-- Opsional --</option>${state.supplier.map(s => `<option value="${escapeAttr(s.id_supplier)}">${escapeHtml(s.nama_supplier)}</option>`).join('')}</select></div>
+        </div>
+        ${showPrice ? `
+          <div class="price-gate-box">
+            <div class="price-gate-head"><span>Nilai Total Dokumen</span><span class="pill pill-lock">${escapeHtml(I18N.t('ownerManagerOnly'))}</span></div>
+            <div class="form-grid form-grid-2">
+              <div class="field-group" style="margin:0;"><label for="fb-usd">Total USD (BC 2.3)</label><input id="fb-usd" type="number" min="0" step="0.01" value="0"></div>
+              <div class="field-group" style="margin:0;"><label for="fb-idr">Total IDR (BC 4.0)</label><input id="fb-idr" type="number" min="0" value="0"></div>
+            </div>
+          </div>` : ''}
+        <div style="display:flex;justify-content:flex-end;margin-top:14px;"><button type="submit" class="btn btn-primary">${escapeHtml(I18N.t('simpan'))}</button></div>
+      </form>
+    `);
+    document.getElementById('form-bc').addEventListener('submit', async e => {
+      e.preventDefault();
+      const jenis = document.getElementById('fb-jenis').value;
+      const payload = {
+        jenis_bc: jenis,
+        no_aju: document.getElementById('fb-aju').value.trim(),
+        tgl_aju: document.getElementById('fb-tgl-aju').value,
+        no_pendaftaran: document.getElementById('fb-daftar').value.trim(),
+        tgl_bc: document.getElementById('fb-tgl-bc').value,
+        ata: document.getElementById('fb-ata').value,
+        id_supplier: document.getElementById('fb-sup').value
+      };
+      if (showPrice) {
+        payload.harga_total_usd = jenis === 'BC 2.3' ? Number(document.getElementById('fb-usd').value) || 0 : 0;
+        payload.harga_total_idr = jenis === 'BC 4.0' ? Number(document.getElementById('fb-idr').value) || 0 : 0;
+      }
+      if (state.preview) {
+        state.dokumenBc.push({ ...payload, id_dokumen_bc: 'BC-' + Date.now(), mata_uang: jenis === 'BC 2.3' ? 'USD' : 'IDR' });
+        toast('Dokumen BC ditambahkan (pratinjau).', 'success');
+        closeModal();
+        renderCurrentRoute();
+        return;
+      }
+      const res = await API.call('saveDokumenBc', payload);
+      if (!res.success) { toast(res.message, 'error'); return; }
+      toast(res.message, 'success');
+      closeModal();
+      await bootFromServer();
+    });
+  }
+
+  function printLokatorBarcode(lokatorId) {
+    const lok = lokById(lokatorId);
+    if (!lok) return;
+    const jumlah = state.mesin.filter(m => m.lokator_id === lok.lokator_id).reduce((a, b) => a + (Number(b.qty) || 0), 0);
+    window.StrukUI.pratinjau({
+      kodeTemplate: 'LOKATOR_BARCODE',
+      judul: 'Cetak Barcode Lokator: ' + lok.nama_lokator,
+      data: {
+        KODE_LOKATOR: lok.kode_lokator,
+        NAMA_LOKATOR: lok.nama_lokator,
+        NAMA_LOKATOR_ZH: lok.nama_lokator_zh || '',
+        KATEGORI: lok.kategori,
+        JUMLAH_MESIN: jumlah,
+        BARCODE_VALUE: 'LOK-' + lok.kode_lokator,
+        QR_VALUE: 'LOK:' + lok.kode_lokator
+      }
+    });
+  }
+
+  function renderBarcode(main) {
+    const cat = state.filters.barcodeCat;
+    const list = state.lokator.filter(l => !cat || l.kategori === cat);
+    const isOwner = state.user && state.user.role === 'Owner';
+
+    main.innerHTML = `
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">${escapeHtml(I18N.t('navBarcode'))}</h1>
+          <p class="page-desc">Buat dan cetak label barcode Code128 &amp; QR untuk setiap lokator (printer thermal 58/80mm atau A4).</p>
+        </div>
+        <div class="page-actions">
+          ${isOwner ? `<button type="button" class="btn btn-secondary" id="btn-edit-tpl">Editor Template Label</button>` : ''}
+          <button type="button" class="btn btn-primary" id="btn-print-all-lok">Cetak Semua Lokator (${list.length})</button>
+        </div>
+      </div>
+
+      <div class="chip-row">
+        ${['', 'Produksi', 'Gudang', 'Rusak', 'Eksternal'].map(c => `<button type="button" class="chip ${cat === c ? 'active' : ''}" data-bcat="${c}">${c || 'Semua Kategori'}</button>`).join('')}
+      </div>
+
+      <div class="barcode-grid">
+        ${list.map(l => {
+          const qty = state.mesin.filter(m => m.lokator_id === l.lokator_id).reduce((a, b) => a + (Number(b.qty) || 0), 0);
+          return `
+            <div class="label-tag">
+              <div style="width:100%;display:flex;justify-content:space-between;font-size:10px;font-weight:600;color:#475569;">
+                <span>WMS MESIN</span><span>${escapeHtml(l.kategori)}</span>
+              </div>
+              <div class="label-tag-code">${escapeHtml(l.kode_lokator)}</div>
+              <div class="label-tag-name">${escapeHtml(l.nama_lokator)}</div>
+              <div class="label-tag-zh">${escapeHtml(l.nama_lokator_zh)}</div>
+              ${window.StrukEngine.code128Svg('LOK-' + l.kode_lokator, 44)}
+              <div class="tabular" style="font-size:11px;color:#475569;">LOK-${escapeHtml(l.kode_lokator)} · ${qty} unit</div>
+              <button type="button" class="btn btn-primary btn-sm btn-block no-print" data-print-lok="${escapeAttr(l.lokator_id)}">Cetak Thermal / QR</button>
+            </div>`;
+        }).join('')}
+      </div>
+    `;
+
+    main.querySelectorAll('[data-bcat]').forEach(btn => btn.addEventListener('click', () => { state.filters.barcodeCat = btn.dataset.bcat; renderBarcode(main); }));
+    main.querySelectorAll('[data-print-lok]').forEach(btn => btn.addEventListener('click', () => printLokatorBarcode(btn.dataset.printLok)));
+    document.getElementById('btn-print-all-lok').addEventListener('click', () => window.print());
+    const editBtn = document.getElementById('btn-edit-tpl');
+    if (editBtn) editBtn.addEventListener('click', openTemplateEditor);
+  }
+
+  function openTemplateEditor() {
+    const tpl = window.StrukPrinter.getTemplate('LOKATOR_BARCODE');
+    openModal('Editor Template Barcode Lokator (Owner)', `
+      <form id="form-tpl-edit">
+        <p style="font-size:12px;color:#475569;margin-top:0;">Direktif: [C], [L], [R], [B], [2], [LR]kiri||kanan, [-], [=], [BAR]isi, [QR]isi, [FEED], [CUT].</p>
+        <div class="field-group">
+          <label for="tpl-isi">Isi Template (${escapeHtml(tpl.kode)})</label>
+          <textarea id="tpl-isi" rows="12" style="font-family:monospace;font-size:12px;">${escapeHtml(tpl.isi)}</textarea>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button type="button" class="btn btn-secondary" id="tpl-cancel">Tutup</button>
+          <button type="submit" class="btn btn-primary">Simpan Template</button>
+        </div>
+      </form>
+    `);
+    document.getElementById('tpl-cancel').addEventListener('click', closeModal);
+    document.getElementById('form-tpl-edit').addEventListener('submit', async e => {
+      e.preventDefault();
+      const isi = document.getElementById('tpl-isi').value;
+      if (state.preview) {
+        window.StrukPrinter.pasang({ templates: [{ ...tpl, isi }] });
+        toast('Template diperbarui (pratinjau).', 'success');
+        closeModal();
+        return;
+      }
+      const res = await API.call('struk.simpan', { kode: tpl.kode, nama: tpl.nama, jenis: tpl.jenis, isi });
+      if (!res.success) { toast(res.message, 'error'); return; }
+      window.StrukPrinter.pasang({ templates: [{ ...tpl, isi }] });
+      toast(res.message, 'success');
+      closeModal();
+    });
+  }
+
+  function renderTransfer(main) {
+    const showPrice = canSeePrices();
+    main.innerHTML = `
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">${escapeHtml(I18N.t('navTransfer'))}</h1>
+          <p class="page-desc">Upload/unduh data Excel &amp; CSV serta pemindaian template laporan resmi (Doc Engine).</p>
+        </div>
+      </div>
+
+      <div class="notice-banner ${showPrice ? 'notice-info' : 'notice-warn'}">
+        <span>${showPrice ? 'Role Anda memiliki akses penuh kolom harga USD/IDR pada file Excel/CSV.' : 'Role Admin: kolom harga USD/IDR otomatis tidak disertakan pada template/unduhan dan diabaikan server saat upload.'}</span>
+      </div>
+
+      <div class="two-col">
+        <section class="card">
+          <h2 class="card-title" style="margin-bottom:10px;">Unduh Data &amp; Template</h2>
+          <div class="field-group">
+            <label for="dl-target">Sumber Data</label>
+            <select id="dl-target">
+              <option value="inventori">Master Inventori Mesin</option>
+              <option value="bc">Master Dokumen Aju / BC</option>
+              <option value="lokator">Master Lokator (16 Produksi + Rusak + Solo)</option>
+              <option value="transaksi">Riwayat Transaksi &amp; Mutasi</option>
+            </select>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;">
+            <button type="button" class="btn btn-secondary" id="btn-dl-tpl">Unduh Template CSV</button>
+            <button type="button" class="btn btn-secondary" id="btn-dl-csv">${escapeHtml(I18N.t('exportCsv'))}</button>
+            <button type="button" class="btn btn-primary" id="btn-dl-xls">${escapeHtml(I18N.t('exportExcel'))}</button>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2 class="card-title" style="margin-bottom:10px;">Upload Batch CSV</h2>
+          <div class="field-group">
+            <label for="up-target">Tujuan Import</label>
+            <select id="up-target">
+              <option value="MASTER_MESIN">MASTER_MESIN</option>
+              <option value="MASTER_DOKUMEN_BC">MASTER_DOKUMEN_BC</option>
+            </select>
+          </div>
+          <div class="dropzone">
+            <label for="up-file" class="btn btn-secondary btn-sm">Pilih File .csv</label>
+            <input id="up-file" type="file" accept=".csv,text/csv" hidden>
+            <span style="font-size:12px;">Mendukung UTF-8 &amp; karakter Mandarin (中文). Maks 200 baris per batch.</span>
+          </div>
+          <div id="up-preview" style="margin-top:12px;"></div>
+        </section>
+      </div>
+
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Doc Engine: Template Laporan Ber-QR</h2>
+            <p class="card-sub">Pindai placeholder {{...}} dari Google Docs/Sheets/Slides atau terbitkan laporan resmi ber-nomor.</p>
+          </div>
+        </div>
+        <div class="form-grid form-grid-2">
+          <div class="field-group">
+            <label for="de-tpl-sel">Pilih Template</label>
+            <select id="de-tpl-sel">
+              ${(state.docTemplates || []).map(t => `<option value="${escapeAttr(t.id)}">${escapeHtml(t.nama)} (${escapeHtml(t.kode)})</option>`).join('')}
+            </select>
+          </div>
+          <div class="field-group">
+            <label for="de-drive-id">ID File Template Google Docs/Sheets (Opsional)</label>
+            <input id="de-drive-id" type="text" placeholder="Masukkan File ID untuk scan {{placeholder}}">
+          </div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;">
+          ${showPrice ? `<button type="button" class="btn btn-secondary" id="btn-de-scan">Pindai Placeholder Template</button>` : ''}
+          <button type="button" class="btn btn-primary" id="btn-de-publish">Terbitkan Dokumen Ber-QR</button>
+        </div>
+        <div id="de-output" style="margin-top:12px;"></div>
+      </section>
+    `;
+
+    document.getElementById('btn-dl-tpl').addEventListener('click', () => exportTable(document.getElementById('dl-target').value, 'csv', true));
+    document.getElementById('btn-dl-csv').addEventListener('click', () => exportTable(document.getElementById('dl-target').value, 'csv', false));
+    document.getElementById('btn-dl-xls').addEventListener('click', () => exportTable(document.getElementById('dl-target').value, 'xls', false));
+
+    document.getElementById('up-file').addEventListener('change', async e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const text = await file.text();
+      const parsed = parseCsvText(text);
+      const target = document.getElementById('up-target').value;
+      const existingSn = new Set(state.mesin.map(m => String(m.sn_internal).toUpperCase()));
+      let errors = 0;
+      const validated = parsed.map((row, idx) => {
+        const sn = String(row.sn_internal || '').toUpperCase();
+        const dup = target === 'MASTER_MESIN' && sn && existingSn.has(sn);
+        if (dup || (target === 'MASTER_MESIN' && !row.kode_barang)) errors++;
+        return { idx: idx + 1, row, err: dup ? 'SN Duplikat' : (target === 'MASTER_MESIN' && !row.kode_barang ? 'Kode kosong' : '') };
+      });
+      const validRows = validated.filter(v => !v.err).map(v => v.row);
+      state.importBuffer = { target, rows: validRows, errors };
+      document.getElementById('up-preview').innerHTML = `
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
+          <span class="pill pill-bc40">Total: ${validated.length}</span>
+          <span class="pill pill-aktif">Valid: ${validRows.length}</span>
+          <span class="pill pill-rusak">Error: ${errors}</span>
+        </div>
+        ${validRows.length ? `<button type="button" class="btn btn-primary btn-sm" id="btn-commit-import">Simpan ${validRows.length} Baris Valid</button>` : ''}
+      `;
+      const btnCommit = document.getElementById('btn-commit-import');
+      if (btnCommit) {
+        btnCommit.addEventListener('click', async () => {
+          if (state.preview) {
+            toast(`${validRows.length} baris lolos validasi (pratinjau).`, 'success');
+            return;
+          }
+          const res = await API.call('importBatch', { target, rows: validRows });
+          if (!res.success) { toast(res.message, 'error'); return; }
+          toast(res.message, 'success');
+          await bootFromServer();
+        });
+      }
+    });
+
+    const btnScan = document.getElementById('btn-de-scan');
+    if (btnScan) {
+      btnScan.addEventListener('click', async () => {
+        const fid = document.getElementById('de-drive-id').value.trim();
+        if (!fid) { toast('Masukkan File ID template Drive.', 'warning'); return; }
+        if (state.preview) { toast('Scan Drive memerlukan koneksi backend GAS.', 'warning'); return; }
+        const res = await API.call('doc.scan', { fileId: fid, engine: 'docs' });
+        if (!res.success) { toast(res.message, 'error'); return; }
+        document.getElementById('de-output').innerHTML = `<div class="notice-banner notice-info"><span>Ditemukan ${(res.data.bidang || []).length} field &amp; ${(res.data.slotTtd || []).length} slot tanda tangan.</span></div>`;
+      });
+    }
+
+    document.getElementById('btn-de-publish').addEventListener('click', async () => {
+      const tplId = document.getElementById('de-tpl-sel').value;
+      if (state.preview) {
+        toast('Penerbitan dokumen resmi memerlukan koneksi GAS. Gunakan tab Laporan & PDF untuk cetak A4.', 'info');
+        return;
+      }
+      const res = await API.call('doc.terbitkan', { templateId: tplId, dataIsian: { JUDUL_LAPORAN: 'Laporan WMS MESIN', PERIODE_AWAL: new Date().toISOString().slice(0, 10) } });
+      if (!res.success) { toast(res.message, 'error'); return; }
+      document.getElementById('de-output').innerHTML = `<div class="notice-banner notice-info"><span>Terbit: <strong>${escapeHtml(res.data.nomor)}</strong> · Kode Verifikasi: <span class="tabular">${escapeHtml(res.data.kodeVerifikasi)}</span></span></div>`;
+      toast('Dokumen resmi ber-QR diterbitkan.', 'success');
+    });
+  }
+
+  function renderLaporan(main) {
+    const tab = state.filters.reportTab;
+    const tabs = ['Pemasukan', 'Pengeluaran', 'Stok per Lokator', 'Ke Solo', 'Rusak', 'STO'];
+    const showPrice = canSeePrices();
+    let cols = [];
+    let rows = [];
+
+    if (tab === 'Stok per Lokator') {
+      cols = ['Kode', 'Nama Mesin', 'SN Internal', 'Lokator', 'QTY', 'Status'];
+      if (showPrice) cols.push('Harga');
+      rows = state.mesin.map(m => {
+        const r = [m.kode_barang, m.nama_indonesia || m.nama_barang, m.sn_internal, lokLabel(m.lokator_id), m.qty, I18N.statusLabel(m.status_kondisi)];
+        if (showPrice) r.push(formatMoney(m.harga_usd, m.harga_idr));
+        return r;
+      });
+    } else if (tab === 'Rusak') {
+      cols = ['Kode', 'Nama Mesin', 'SN Internal', 'Lokator', 'QTY'];
+      rows = state.mesin.filter(m => m.status_kondisi === 'Rusak' || m.lokator_id === 'LOK-RSK')
+        .map(m => [m.kode_barang, m.nama_indonesia || m.nama_barang, m.sn_internal, lokLabel(m.lokator_id), m.qty]);
+    } else if (tab === 'STO') {
+      cols = ['ID STO', 'Tanggal', 'Kode', 'SN Internal', 'Lokator', 'Sistem', 'Fisik', 'Selisih', 'Status'];
+      rows = state.sto.map(s => [s.id_sto, s.tanggal_sto, s.kode_barang, s.sn_internal, lokLabel(s.lokator_id), s.stok_sistem, s.stok_fisik, s.selisih, s.status_approval]);
+    } else {
+      cols = ['ID Transaksi', 'Tanggal', 'Jenis', 'Kode', 'SN Internal', 'Asal', 'Tujuan', 'QTY', 'Keterangan'];
+      rows = state.transaksi
+        .filter(t => tab === 'Ke Solo' ? (t.jenis_transaksi === 'Ke Solo' || t.lokator_tujuan === 'LOK-SLO') : t.jenis_transaksi === tab)
+        .map(t => [t.id_transaksi, t.tanggal, t.jenis_transaksi, t.kode_barang, t.sn_internal, lokLabel(t.lokator_asal), lokLabel(t.lokator_tujuan), t.qty, t.keterangan || '-']);
+    }
+
+    main.innerHTML = `
+      <div class="page-header no-print">
+        <div>
+          <h1 class="page-title">${escapeHtml(I18N.t('navLaporan'))}</h1>
+          <p class="page-desc">Laporan pemasukan, pengeluaran, mutasi ke Solo, mesin Rusak, stok lokator, dan STO.</p>
+        </div>
+        <div class="page-actions">
+          <button type="button" class="btn btn-secondary" id="btn-rpt-csv">${escapeHtml(I18N.t('exportCsv'))}</button>
+          <button type="button" class="btn btn-secondary" id="btn-rpt-xls">${escapeHtml(I18N.t('exportExcel'))}</button>
+          <button type="button" class="btn btn-primary" id="btn-rpt-pdf">${escapeHtml(I18N.t('printPdf'))}</button>
+        </div>
+      </div>
+
+      <div class="tabs no-print" role="tablist">
+        ${tabs.map(t => `<button type="button" role="tab" class="tab-btn ${tab === t ? 'active' : ''}" data-rt="${t}">${t}</button>`).join('')}
+      </div>
+
+      <section class="a4-preview">
+        <div class="a4-head">
+          <div>
+            <h2 style="margin:0;font-size:18px;color:#0f172a;">WMS MESIN : LAPORAN ${escapeHtml(tab.toUpperCase())}</h2>
+            <div style="font-size:12px;color:#475569;">Dicetak: ${new Date().toLocaleDateString('id-ID')} · Role: ${escapeHtml(state.user ? state.user.role : '')}</div>
+          </div>
+          <div style="font-size:12px;text-align:right;color:#475569;">
+            <div>机械库存管理系统报表</div>
+            <div>${showPrice ? 'Akses harga aktif' : 'Tanpa kolom harga (Admin)'}</div>
+          </div>
+        </div>
+        <div class="table-wrap" style="border:0;">
+          <table class="compact-table">
+            <thead><tr>${cols.map(c => `<th>${escapeHtml(c)}</th>`).join('')}</tr></thead>
+            <tbody>${rows.length ? rows.map(r => `<tr>${r.map(v => `<td class="tabular">${escapeHtml(v)}</td>`).join('')}</tr>`).join('') : `<tr><td colspan="${cols.length}" style="text-align:center;color:#64748b;padding:24px;">Tidak ada data untuk laporan ${escapeHtml(tab)}.</td></tr>`}</tbody>
+          </table>
+        </div>
+        <div class="a4-sign-grid">
+          <div><div>Dibuat Oleh (Admin)</div><div class="sign-line">Nama &amp; Tanggal</div></div>
+          <div><div>Diperiksa Oleh (Manajer)</div><div class="sign-line">Nama &amp; Tanggal</div></div>
+          <div><div>Disetujui Oleh (Owner)</div><div class="sign-line">Nama &amp; Tanggal</div></div>
+        </div>
+      </section>
+    `;
+
+    main.querySelectorAll('[data-rt]').forEach(btn => btn.addEventListener('click', () => { state.filters.reportTab = btn.dataset.rt; renderLaporan(main); }));
+    document.getElementById('btn-rpt-pdf').addEventListener('click', () => window.print());
+    document.getElementById('btn-rpt-csv').addEventListener('click', () => downloadDelimited(`Laporan_${tab.replace(/\s+/g, '_')}.csv`, cols, rows, 'csv'));
+    document.getElementById('btn-rpt-xls').addEventListener('click', () => downloadDelimited(`Laporan_${tab.replace(/\s+/g, '_')}.xls`, cols, rows, 'xls'));
+  }
+
+  function renderAdmin(main) {
+    const isOwner = state.user && state.user.role === 'Owner';
+    const tab = state.filters.adminTab;
+    main.innerHTML = `
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">${escapeHtml(I18N.t('navAdmin'))}</h1>
+          <p class="page-desc">Kelola akun pengguna, log audit ter-redaksi, dan status Script Properties.</p>
+        </div>
+      </div>
+
+      <div class="tabs" role="tablist">
+        ${isOwner ? `<button type="button" role="tab" class="tab-btn ${tab === 'users' ? 'active' : ''}" data-at="users">Akun Pengguna</button>` : ''}
+        <button type="button" role="tab" class="tab-btn ${tab === 'audit' ? 'active' : ''}" data-at="audit">Log Audit</button>
+        ${isOwner ? `<button type="button" role="tab" class="tab-btn ${tab === 'rahasia' ? 'active' : ''}" data-at="rahasia">Script Properties</button>` : ''}
+      </div>
+
+      <div id="admin-body"></div>
+    `;
+    main.querySelectorAll('[data-at]').forEach(btn => btn.addEventListener('click', () => { state.filters.adminTab = btn.dataset.at; renderAdmin(main); }));
+    const body = document.getElementById('admin-body');
+
+    if (tab === 'audit' || !isOwner) {
+      if (!state.preview && !state._auditLoaded) {
+        state._auditLoaded = true;
+        body.innerHTML = '<p style="color:#64748b;">Memuat log audit...</p>';
+        API.call('getAuditLog').then(res => {
+          if (res.success) state.auditLog = res.data || [];
+          else toast(res.message || 'Gagal memuat log audit.', 'error');
+          if (state.route === 'admin') renderAdmin(main);
+        });
+        return;
+      }
+      body.innerHTML = `
+        <div class="table-wrap"><table class="compact-table">
+          <thead><tr><th>Waktu</th><th>User</th><th>Role</th><th>Aksi</th><th>Modul</th><th>Ringkasan</th></tr></thead>
+          <tbody>${state.auditLog.map(l => `
+            <tr><td class="tabular">${escapeHtml(String(l.timestamp).slice(0, 19).replace('T', ' '))}</td><td>${escapeHtml(l.user_id)}</td><td>${escapeHtml(l.role)}</td><td>${escapeHtml(l.aksi)}</td><td>${escapeHtml(l.modul)}</td><td>${escapeHtml(l.ringkasan)}</td></tr>`).join('') || '<tr><td colspan="6">Belum ada catatan audit.</td></tr>'}
+          </tbody>
+        </table></div>
+      `;
+    } else if (tab === 'rahasia') {
+      if (!state.preview && !state.rahasiaStatus) {
+        body.innerHTML = '<p style="color:#64748b;">Memuat status Script Properties...</p>';
+        API.call('getRahasiaStatus').then(res => {
+          if (res.success) state.rahasiaStatus = res.data || {};
+          else state.rahasiaStatus = {};
+          if (state.route === 'admin') renderAdmin(main);
+        });
+        return;
+      }
+      const statusRows = Object.keys(state.rahasiaStatus || {}).map(k => `
+        <tr><td class="tabular"><strong>${escapeHtml(k)}</strong></td><td>${state.rahasiaStatus[k].ada ? escapeHtml(state.rahasiaStatus[k].tersamar) : '<em>Belum diatur</em>'}</td></tr>
+      `).join('');
+      body.innerHTML = `
+        <section class="card" style="max-width:640px;">
+          <h2 class="card-title">Status Rahasia (Script Properties)</h2>
+          <p class="card-sub" style="margin-bottom:12px;">Nilai rahasia disimpan eksklusif di Script Properties backend dan tidak pernah dikirim dalam teks mentah ke browser.</p>
+          <div class="notice-banner notice-info"><span>Session Secret, Hash Sandi Darurat, dan HMAC Verifikasi dikelola otomatis di server via setupAppEnvironment().</span></div>
+          ${statusRows ? `<div class="table-wrap"><table class="compact-table"><thead><tr><th>Kunci</th><th>Status (Tersamar)</th></tr></thead><tbody>${statusRows}</tbody></table></div>` : ''}
+        </section>
+      `;
+    } else {
+      if (!state.preview && !state._usersLoaded) {
+        state._usersLoaded = true;
+        body.innerHTML = '<p style="color:#64748b;">Memuat daftar pengguna...</p>';
+        API.call('getUsers').then(res => {
+          if (res.success) state.users = res.data || [];
+          else toast(res.message || 'Gagal memuat daftar pengguna.', 'error');
+          if (state.route === 'admin') renderAdmin(main);
+        });
+        return;
+      }
+      body.innerHTML = `
+        <div style="display:flex;justify-content:flex-end;margin-bottom:10px;">
+          <button type="button" class="btn btn-primary" id="btn-add-user">Tambah Akun</button>
+        </div>
+        <div class="table-wrap"><table class="compact-table">
+          <thead><tr><th>Nama Lengkap</th><th>Username</th><th>Role</th><th>Bahasa</th><th>Status</th></tr></thead>
+          <tbody>${state.users.map(u => `
+            <tr><td><strong>${escapeHtml(u.nama_lengkap)}</strong></td><td class="tabular">${escapeHtml(u.username)}</td><td><span class="pill ${u.role === 'Owner' ? 'pill-owner' : u.role === 'Manajer' ? 'pill-bc23' : 'pill-bc40'}">${escapeHtml(u.role)}</span></td><td>${escapeHtml(u.bahasa_default)}</td><td><span class="pill pill-aktif">Aktif</span></td></tr>`).join('') || '<tr><td colspan="5">Belum ada akun pengguna tambahan.</td></tr>'}
+          </tbody>
+        </table></div>
+      `;
+      document.getElementById('btn-add-user').addEventListener('click', openUserForm);
+    }
+  }
+
+  function openUserForm() {
+    openModal('Tambah Akun Pengguna', `
+      <form id="form-usr">
+        <div class="form-grid form-grid-2">
+          <div class="field-group"><label for="fu-nama">Nama Lengkap *</label><input id="fu-nama" type="text" required></div>
+          <div class="field-group"><label for="fu-user">Username *</label><input id="fu-user" type="text" required></div>
+          <div class="field-group"><label for="fu-role">Role</label><select id="fu-role"><option value="Admin">Admin (Tanpa Harga)</option><option value="Manajer">Manajer (Lihat Harga + Approve STO)</option><option value="Owner">Owner (Penuh)</option></select></div>
+          <div class="field-group"><label for="fu-lang">Bahasa Default</label><select id="fu-lang"><option value="id">Indonesia</option><option value="zh">中文 (Mandarin)</option></select></div>
+        </div>
+        <div class="field-group"><label for="fu-pw">Password (min 6 karakter) *</label><input id="fu-pw" type="password" minlength="6" required></div>
+        <div style="display:flex;justify-content:flex-end;"><button type="submit" class="btn btn-primary">${escapeHtml(I18N.t('simpan'))}</button></div>
+      </form>
+    `);
+    document.getElementById('form-usr').addEventListener('submit', async e => {
+      e.preventDefault();
+      const payload = {
+        nama_lengkap: document.getElementById('fu-nama').value.trim(),
+        username: document.getElementById('fu-user').value.trim().toLowerCase(),
+        role: document.getElementById('fu-role').value,
+        bahasa_default: document.getElementById('fu-lang').value,
+        password: document.getElementById('fu-pw').value
+      };
+      if (state.preview) {
+        state.users.push({ ...payload, user_id: 'USR-' + Date.now(), aktif: 'TRUE' });
+        toast('Akun ditambahkan (pratinjau).', 'success');
+        closeModal();
+        renderCurrentRoute();
+        return;
+      }
+      const res = await API.call('saveUser', payload);
+      if (!res.success) { toast(res.message, 'error'); return; }
+      toast(res.message, 'success');
+      closeModal();
+      const listRes = await API.call('getUsers');
+      if (listRes.success) state.users = listRes.data;
+      renderCurrentRoute();
+    });
+  }
+
+  function exportTable(kind, fmt, templateOnly) {
+    const showPrice = canSeePrices();
+    let cols = [];
+    let rows = [];
+    if (kind === 'inventori') {
+      cols = ['kode_barang', 'nama_barang', 'nama_indonesia', 'satuan', 'sn_internal', 'sn_original', 'tipe', 'merek', 'lokator_id', 'qty', 'status_kondisi', 'id_dokumen_bc'];
+      if (showPrice) cols.push('mata_uang', 'harga_usd', 'harga_idr');
+      rows = templateOnly ? [] : state.mesin.map(m => cols.map(c => m[c] !== undefined ? m[c] : ''));
+    } else if (kind === 'bc') {
+      cols = ['jenis_bc', 'no_aju', 'tgl_aju', 'no_pendaftaran', 'tgl_bc', 'ata', 'id_supplier'];
+      if (showPrice) cols.push('mata_uang', 'harga_total_usd', 'harga_total_idr');
+      rows = templateOnly ? [] : state.dokumenBc.map(b => cols.map(c => b[c] !== undefined ? b[c] : ''));
+    } else if (kind === 'lokator') {
+      cols = ['lokator_id', 'kode_lokator', 'nama_lokator', 'nama_lokator_zh', 'kategori', 'aktif'];
+      rows = templateOnly ? [] : state.lokator.map(l => cols.map(c => l[c] !== undefined ? l[c] : ''));
+    } else {
+      cols = ['id_transaksi', 'tanggal', 'jenis_transaksi', 'kode_barang', 'sn_internal', 'qty', 'lokator_asal', 'lokator_tujuan', 'keterangan'];
+      rows = templateOnly ? [] : state.transaksi.map(t => cols.map(c => t[c] !== undefined ? t[c] : ''));
+    }
+    const name = `${templateOnly ? 'Template_' : ''}${kind}.${fmt}`;
+    downloadDelimited(name, cols, rows, fmt);
+  }
+
+  function downloadDelimited(filename, cols, rows, fmt) {
+    if (fmt === 'xls') {
+      const trs = [cols, ...rows].map(r => '<tr>' + r.map(v => `<td>${escapeHtml(v)}</td>`).join('') + '</tr>').join('');
+      const html = `<html><head><meta charset="utf-8"></head><body><table border="1">${trs}</table></body></html>`;
+      triggerDownload(filename, '\ufeff' + html, 'application/vnd.ms-excel;charset=utf-8');
+    } else {
+      const csv = [cols, ...rows].map(r => r.map(v => `"${String(v === undefined || v === null ? '' : v).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+      triggerDownload(filename, '\ufeff' + csv, 'text/csv;charset=utf-8');
+    }
+    toast('File ' + filename + ' siap diunduh.', 'success');
+  }
+
+  function triggerDownload(filename, content, mime) {
+    const blob = new Blob([content], { type: mime });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 200);
+  }
+
+  function parseCsvText(text) {
+    const lines = text.replace(/^\ufeff/, '').split(/\r?\n/).filter(l => l.trim() !== '');
+    if (lines.length < 2) return [];
+    const headers = lines[0].split(',').map(h => h.replace(/^"|"$/g, '').trim());
+    return lines.slice(1).map(line => {
+      const cols = line.split(',').map(c => c.replace(/^"|"$/g, '').trim());
+      const obj = {};
+      headers.forEach((h, i) => { if (h) obj[h] = cols[i] || ''; });
+      return obj;
+    });
+  }
+
+  // Kompresi foto di sisi HP agar hemat ruang Drive dan aman dari batas payload POST GAS.
+  function compressImage(file) {
+    return new Promise(resolve => {
+      const reader = new FileReader();
+      reader.onload = ev => {
+        const img = new Image();
+        img.onload = () => {
+          const maxDim = 1280;
+          let w = img.width, h = img.height;
+          if (w > maxDim || h > maxDim) {
+            const ratio = Math.min(maxDim / w, maxDim / h);
+            w = Math.round(w * ratio);
+            h = Math.round(h * ratio);
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+          resolve(canvas.toDataURL('image/jpeg', 0.75));
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function init() {
+    I18N.setLang(I18N.lang);
+
+    document.querySelectorAll('.lang-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        I18N.setLang(btn.dataset.lang);
+        if (!document.getElementById('app-shell').hidden) renderCurrentRoute();
+      });
+    });
+
+    document.getElementById('toggle-login-pw').addEventListener('click', e => {
+      const inp = document.getElementById('login-password');
+      const show = inp.type === 'password';
+      inp.type = show ? 'text' : 'password';
+      e.currentTarget.setAttribute('aria-pressed', String(show));
+    });
+
+    document.getElementById('login-api-banner').hidden = API.isConfigured();
+    document.getElementById('btn-open-preview').addEventListener('click', () => loadPreviewData('Owner'));
+
+    document.getElementById('preview-role-select').addEventListener('change', e => {
+      if (!state.preview || !state.user) return;
+      state.user.role = e.target.value;
+      toast('Simulasi role diubah ke ' + e.target.value, 'info');
+      renderCurrentRoute();
+    });
+
+    document.getElementById('login-form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const u = document.getElementById('login-username').value.trim();
+      const p = document.getElementById('login-password').value;
+      const errBox = document.getElementById('login-form-err');
+      errBox.textContent = '';
+      if (!u || !p) { errBox.textContent = 'Username dan password wajib diisi.'; return; }
+      if (!API.isConfigured()) {
+        errBox.textContent = 'GAS_URL belum diatur di js/config.js. Gunakan tombol Lihat Pratinjau UI untuk mencoba tampilan.';
+        return;
+      }
+      const btn = document.getElementById('login-submit');
+      btn.disabled = true;
+      const res = await API.call('auth.login', { username: u, password: p });
+      btn.disabled = false;
+      if (!res.success) { errBox.textContent = res.message || 'Login gagal.'; return; }
+      API.setToken(res.data.token);
+      toast('Login berhasil.', 'success');
+      await bootFromServer();
+    });
+
+    document.getElementById('btn-logout').addEventListener('click', async () => {
+      if (!state.preview && API.isConfigured()) {
+        API.call('auth.logout').catch(() => {});
+      }
+      API.setToken('');
+      API.clearSwr();
+      state.user = null;
+      state.preview = false;
+      document.getElementById('app-shell').hidden = true;
+      document.getElementById('login-view').hidden = false;
+      toast('Anda telah keluar.', 'info');
+    });
+
+    document.querySelectorAll('[data-route]').forEach(el => {
+      el.addEventListener('click', e => {
+        e.preventDefault();
+        navigate(el.dataset.route);
+      });
+    });
+
+    document.getElementById('btn-open-sidebar').addEventListener('click', () => toggleSidebar(true));
+    document.getElementById('btn-bnav-more').addEventListener('click', () => toggleSidebar(true));
+    document.getElementById('btn-close-sidebar').addEventListener('click', () => toggleSidebar(false));
+    document.getElementById('sidebar-backdrop').addEventListener('click', () => toggleSidebar(false));
+    document.getElementById('modal-close').addEventListener('click', closeModal);
+    document.getElementById('modal-root').addEventListener('click', e => { if (e.target.id === 'modal-root') closeModal(); });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        if (!document.getElementById('modal-root').hidden) closeModal();
+        else toggleSidebar(false);
+      }
+    });
+
+    document.getElementById('global-search').addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        state.filters.invQ = e.target.value;
+        navigate('inventori');
+      }
+    });
+
+    document.getElementById('btn-sync').addEventListener('click', async () => {
+      if (state.preview) { toast('Mode pratinjau: data contoh lokal disegarkan.', 'info'); renderCurrentRoute(); return; }
+      toast('Menyinkronkan data...', 'info');
+      await bootFromServer();
+    });
+
+    if (API.isConfigured() && API.getToken()) {
+      bootFromServer();
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', init);
+
+  return { openModal, closeModal, toast, navigate };
+})();

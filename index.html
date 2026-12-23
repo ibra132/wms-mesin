@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>WMS MESIN : Sistem Manajemen Inventori Mesin</title>
+  <meta name="description" content="Aplikasi manajemen inventori mesin pabrik multi-lokator, kepabeanan BC 2.3 dan BC 4.0, Stock Opname, serta cetak barcode lokator.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Lewati ke konten utama</a>
+
+  <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Login screen -->
+  <section id="login-view" class="login-shell" aria-label="Halaman Login WMS MESIN">
+    <div class="login-topbar">
+      <div class="lang-toggle" role="group" aria-label="Pilih bahasa">
+        <button type="button" class="lang-btn active" data-lang="id" aria-pressed="true">ID</button>
+        <button type="button" class="lang-btn" data-lang="zh" aria-pressed="false">中文</button>
+      </div>
+    </div>
+
+    <div class="login-card">
+      <div class="login-brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+            <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+            <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+            <path d="M14 14h3v3h-3z"></path>
+            <path d="M20 14v7h-6"></path>
+          </svg>
+        </div>
+        <div>
+          <h1 class="login-title">WMS MESIN</h1>
+          <p class="login-subtitle" data-i18n="appSubtitle">Sistem Manajemen Inventori Mesin</p>
+        </div>
+      </div>
+
+      <div id="login-api-banner" class="notice-banner notice-info" hidden>
+        <span data-i18n="apiNotConfigured">URL backend GAS belum diisi di js/config.js.</span>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-open-preview" data-i18n="openPreview">Lihat Pratinjau UI</button>
+      </div>
+
+      <form id="login-form" novalidate>
+        <div class="field-group">
+          <label for="login-username" data-i18n="username">Username</label>
+          <input id="login-username" name="username" type="text" autocomplete="username" placeholder="Masukkan username" required>
+          <p class="field-error" id="login-username-err" role="alert"></p>
+        </div>
+
+        <div class="field-group">
+          <label for="login-password" data-i18n="password">Password</label>
+          <div class="input-password-wrap">
+            <input id="login-password" name="password" type="password" autocomplete="current-password" placeholder="Masukkan password" required>
+            <button type="button" id="toggle-login-pw" class="icon-btn" aria-label="Tampilkan atau sembunyikan password" aria-pressed="false">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path>
+                <circle cx="12" cy="12" r="3"></circle>
+              </svg>
+            </button>
+          </div>
+          <p class="field-error" id="login-password-err" role="alert"></p>
+        </div>
+
+        <p class="field-error" id="login-form-err" role="alert"></p>
+
+        <button type="submit" id="login-submit" class="btn btn-primary btn-block" data-i18n="loginBtn">Masuk</button>
+      </form>
+
+      <div class="login-hint">
+        <span data-i18n="internalOnly">Akses internal: Admin, Manajer, Owner</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main authenticated app shell -->
+  <div id="app-shell" class="app-shell" hidden>
+    <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
+
+    <aside id="app-sidebar" class="sidebar" aria-label="Navigasi utama">
+      <div class="sidebar-brand">
+        <div class="brand-mark brand-mark-sm" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+            <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+            <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+            <path d="M14 14h3v3h-3z"></path>
+            <path d="M20 14v7h-6"></path>
+          </svg>
+        </div>
+        <span class="sidebar-brand-text">WMS MESIN</span>
+        <button type="button" id="btn-close-sidebar" class="icon-btn sidebar-close-mobile" aria-label="Tutup menu navigasi">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M18 6 6 18M6 6l12 12"></path>
+          </svg>
+        </button>
+      </div>
+
+      <nav class="sidebar-nav" id="sidebar-nav">
+        <div class="nav-group-label" data-i18n="navGroupOps">Operasional</div>
+        <a href="#dashboard" class="nav-link active" data-route="dashboard">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"></rect><rect x="14" y="3" width="7" height="5" rx="1"></rect><rect x="14" y="12" width="7" height="9" rx="1"></rect><rect x="3" y="16" width="7" height="5" rx="1"></rect></svg>
+          <span data-i18n="navDashboard">Dashboard</span>
+        </a>
+        <a href="#scan" class="nav-link" data-route="scan">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"></path><path d="M7 12h10"></path></svg>
+          <span data-i18n="navScan">Scan QR / Cek Stok</span>
+        </a>
+        <a href="#inventori" class="nav-link" data-route="inventori">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"></path><path d="m3.3 7 8.7 5 8.7-5M12 22V12"></path></svg>
+          <span data-i18n="navInventori">Inventori Mesin</span>
+        </a>
+        <a href="#transaksi" class="nav-link" data-route="transaksi">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m7 16-4-4 4-4M3 12h18M17 8l4 4-4 4"></path></svg>
+          <span data-i18n="navTransaksi">Transaksi &amp; Mutasi</span>
+        </a>
+        <a href="#sto" class="nav-link" data-route="sto">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"></rect><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><path d="m9 14 2 2 4-4"></path></svg>
+          <span data-i18n="navSto">Stock Opname (STO)</span>
+          <span id="nav-sto-badge" class="nav-badge" hidden>0</span>
+        </a>
+
+        <div class="nav-group-label" data-i18n="navGroupData">Data &amp; Dokumen</div>
+        <a href="#master" class="nav-link" data-route="master">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M3 5v14a9 3 0 0 0 18 0V5M3 12a9 3 0 0 0 18 0"></path></svg>
+          <span data-i18n="navMaster">Master Data</span>
+        </a>
+        <a href="#barcode" class="nav-link" data-route="barcode">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 5v14M7 5v14M10 5v14M14 5v14M17 5v14M21 5v14"></path></svg>
+          <span data-i18n="navBarcode">Barcode Lokator</span>
+        </a>
+        <a href="#transfer" class="nav-link" data-route="transfer">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"></path></svg>
+          <span data-i18n="navTransfer">Upload / Unduh Data</span>
+        </a>
+        <a href="#laporan" class="nav-link" data-route="laporan">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><path d="M14 2v6h6M8 13h8M8 17h5"></path></svg>
+          <span data-i18n="navLaporan">Laporan &amp; PDF</span>
+        </a>
+
+        <div class="nav-group-label" id="nav-admin-label" data-i18n="navGroupAdmin">Sistem</div>
+        <a href="#admin" class="nav-link" data-route="admin" id="nav-admin-link">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+          <span data-i18n="navAdmin">Pengguna &amp; Audit</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="role-box">
+          <span class="role-label" data-i18n="roleLabel">Role</span>
+          <span id="sidebar-role-pill" class="role-pill">Admin</span>
+        </div>
+        <button type="button" id="btn-logout" class="btn-sidebar-logout">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"></path></svg>
+          <span data-i18n="logout">Keluar</span>
+        </button>
+      </div>
+    </aside>
+
+    <div class="main-column">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" id="btn-open-sidebar" class="icon-btn mobile-menu-btn" aria-label="Buka menu navigasi" aria-expanded="false" aria-controls="app-sidebar">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"></path></svg>
+          </button>
+          <span class="topbar-mobile-brand">WMS MESIN</span>
+          <div class="global-search-wrap">
+            <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>
+            <input id="global-search" type="search" placeholder="Cari kode, SN internal, lokator, No. Aju..." aria-label="Pencarian cepat inventori">
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <button type="button" id="btn-sync" class="icon-btn" aria-label="Segarkan data dari server" title="Sinkronisasi data">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"></path><path d="M16 16h5v5"></path></svg>
+          </button>
+          <div class="lang-toggle" role="group" aria-label="Pilih bahasa">
+            <button type="button" class="lang-btn active" data-lang="id" aria-pressed="true">ID</button>
+            <button type="button" class="lang-btn" data-lang="zh" aria-pressed="false">中文</button>
+          </div>
+          <div class="user-chip" id="user-chip">
+            <span class="user-avatar" id="user-avatar" aria-hidden="true">U</span>
+            <div class="user-meta">
+              <span class="user-name" id="user-name">User</span>
+              <span class="user-role-sub" id="user-role-sub">Admin</span>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <div id="preview-ribbon" class="preview-ribbon" hidden>
+        <div class="preview-ribbon-inner">
+          <span data-i18n="previewBanner">MODE PRATINJAU UI: Data contoh sementara, bukan data produksi.</span>
+          <div class="preview-role-switch">
+            <label for="preview-role-select" data-i18n="switchPreviewRole">Simulasi Role:</label>
+            <select id="preview-role-select">
+              <option value="Owner">Owner (Lihat Harga)</option>
+              <option value="Manajer">Manajer (Lihat Harga)</option>
+              <option value="Admin">Admin (Harga Terkunci)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <main id="main-content" class="main-content" tabindex="-1"></main>
+    </div>
+
+    <nav class="bottom-nav" aria-label="Navigasi bawah seluler">
+      <a href="#dashboard" class="bnav-item active" data-route="dashboard">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
+        <span data-i18n="bnavHome">Home</span>
+      </a>
+      <a href="#inventori" class="bnav-item" data-route="inventori">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"></path></svg>
+        <span data-i18n="bnavInv">Inventori</span>
+      </a>
+      <a href="#scan" class="bnav-scan" data-route="scan" aria-label="Buka pemindai QR atau Barcode">
+        <span class="bnav-scan-btn">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"></path><rect x="7" y="7" width="4" height="4"></rect><rect x="13" y="7" width="4" height="4"></rect><rect x="7" y="13" width="4" height="4"></rect><path d="M13 13h4v4h-4z"></path></svg>
+        </span>
+        <span class="bnav-scan-label" data-i18n="bnavScan">Scan QR</span>
+      </a>
+      <a href="#sto" class="bnav-item" data-route="sto">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"></rect><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path></svg>
+        <span data-i18n="bnavSto">STO</span>
+      </a>
+      <button type="button" id="btn-bnav-more" class="bnav-item">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"></path></svg>
+        <span data-i18n="bnavMore">Menu</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Shared modal container -->
+  <div id="modal-root" class="modal-backdrop" role="dialog" aria-modal="true" hidden>
+    <div class="modal-card" id="modal-card">
+      <div class="modal-header">
+        <h2 id="modal-title" class="modal-title">Dialog</h2>
+        <button type="button" id="modal-close" class="icon-btn" aria-label="Tutup dialog">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg>
+        </button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <script defer src="js/config.js"></script>
+  <script defer src="js/i18n.js"></script>
+  <script defer src="js/api.js"></script>
+  <script defer src="js/struk-engine.js"></script>
+  <script defer src="js/struk-printer.js"></script>
+  <script defer src="js/struk-ui.js"></script>
+  <script defer src="js/charts.js"></script>
+  <script defer src="js/app.js"></script>
+</body>
+</html>
