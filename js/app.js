@@ -100,17 +100,6 @@ window.WMS_APP = (function () {
     return '';
   }
 
-  function bcDatalistOptions() {
-    return state.dokumenBc.map(b => {
-      const label = `${b.jenis_bc} · ${b.no_aju}`;
-      return `<option value="${escapeAttr(b.no_aju)}">${escapeHtml(label)}</option>`;
-    }).join('');
-  }
-
-  function supplierDatalistOptions() {
-    return state.supplier.map(s => `<option value="${escapeAttr(s.nama_supplier)}"></option>`).join('');
-  }
-
   function toast(msg, type = 'info') {
     const root = document.getElementById('toast-root');
     if (!root) return;
@@ -960,8 +949,7 @@ window.WMS_APP = (function () {
           <div class="field-group"><label for="fm-qty">${escapeHtml(I18N.t('qty'))}</label><input id="fm-qty" type="number" min="0" value="${escapeAttr(m.qty !== undefined ? m.qty : 1)}" ${existing ? 'disabled' : ''}></div>
           <div class="field-group">
             <label for="fm-bc">${escapeHtml(I18N.t('dokBc'))}</label>
-            <input id="fm-bc" type="text" list="fm-bc-list" value="${escapeAttr(m.id_dokumen_bc || '')}" placeholder="Ketik manual No. Aju / BC 2.3 / BC 4.0...">
-            <datalist id="fm-bc-list">${bcDatalistOptions()}</datalist>
+            <input id="fm-bc" type="text" value="${escapeAttr(m.id_dokumen_bc || '')}">
           </div>
           <div class="field-group">
             <label for="fm-foto">Upload Foto Mesin (Kamera HP)</label>
@@ -1096,8 +1084,7 @@ window.WMS_APP = (function () {
             ${active === 'Pemasukan' ? `
               <div class="field-group">
                 <label for="trx-bc">Dokumen Aju / BC</label>
-                <input id="trx-bc" type="text" list="trx-bc-list" placeholder="Ketik manual No. Aju / BC 2.3 / BC 4.0...">
-                <datalist id="trx-bc-list">${bcDatalistOptions()}</datalist>
+                <input id="trx-bc" type="text" value="">
               </div>` : ''}
             <div class="field-group">
               <label for="trx-foto">Foto Bukti (Kamera HP)</label>
@@ -1617,8 +1604,7 @@ window.WMS_APP = (function () {
           <div class="field-group"><label for="fb-ata">ATA (Kedatangan Aktual)</label><input id="fb-ata" type="date"></div>
           <div class="field-group">
             <label for="fb-sup">Supplier</label>
-            <input id="fb-sup" type="text" list="fb-sup-list" placeholder="Ketik nama supplier manual...">
-            <datalist id="fb-sup-list">${supplierDatalistOptions()}</datalist>
+            <input id="fb-sup" type="text" value="">
           </div>
         </div>
         ${showPrice ? `
