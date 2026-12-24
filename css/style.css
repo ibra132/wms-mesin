@@ -597,6 +597,7 @@ input:focus, select:focus, textarea:focus {
 .kpi-foot { font-size: 12px; color: var(--text-muted); }
 .kpi-danger .kpi-value { color: var(--red-text); }
 .kpi-amber .kpi-value { color: var(--amber-text); }
+.kpi-muted .kpi-value { color: #334155; }
 
 .price-gate-box {
   border: 1.5px dashed var(--border-input);
@@ -664,6 +665,7 @@ input:focus, select:focus, textarea:focus {
 .pill-aktif { background: var(--green-tint); color: var(--green-text); }
 .pill-rusak { background: var(--red-tint); color: var(--red-text); }
 .pill-solo { background: var(--amber-tint); color: var(--amber-text); }
+.pill-nonaktif { background: #e2e8f0; color: #334155; }
 .pill-bc23 { background: var(--blue-tint); color: var(--blue-text); }
 .pill-bc40 { background: var(--surface-low); color: var(--text-sec); }
 .pill-lock { background: var(--amber-tint); color: var(--amber-text); }
@@ -713,6 +715,7 @@ input:focus, select:focus, textarea:focus {
 .tab-btn.active { color: var(--blue); border-bottom-color: var(--blue); }
 .tab-btn.tab-danger.active { color: var(--red-text); border-bottom-color: var(--red); }
 .tab-btn.tab-amber.active { color: var(--amber-text); border-bottom-color: var(--amber); }
+.tab-btn.tab-muted.active { color: #334155; border-bottom-color: #475569; }
 
 /* Tables */
 .table-wrap {
@@ -1123,7 +1126,7 @@ tbody tr:hover { background: #f8fafc; }
   .sidebar-close-mobile, .mobile-menu-btn, .bottom-nav { display: none; }
   .main-column { margin-left: var(--sidebar-w); padding-bottom: 24px; }
   .main-content { padding: 24px; }
-  .kpi-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .kpi-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .chart-grid { grid-template-columns: 3fr 2fr; }
   .two-col { grid-template-columns: 1.45fr 1fr; }
   .topbar { padding: 0 24px; }

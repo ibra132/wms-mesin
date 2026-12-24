@@ -295,7 +295,13 @@ window.WMS_APP = (function () {
   }
 
   function statusPill(status) {
-    const cls = status === 'Rusak' ? 'pill-rusak' : status === 'Di Solo' ? 'pill-solo' : 'pill-aktif';
+    const cls = status === 'Rusak'
+      ? 'pill-rusak'
+      : status === 'Di Solo'
+        ? 'pill-solo'
+        : status === 'Tidak Dipakai'
+          ? 'pill-nonaktif'
+          : 'pill-aktif';
     return `<span class="pill ${cls}">${escapeHtml(I18N.statusLabel(status))}</span>`;
   }
 
@@ -368,7 +374,7 @@ window.WMS_APP = (function () {
   }
 
   function renderDashboard(main) {
-    let totalUnit = 0, totalAktif = 0, totalRusak = 0, totalSolo = 0;
+    let totalUnit = 0, totalAktif = 0, totalRusak = 0, totalSolo = 0, totalTidakDipakai = 0;
     let bc23Usd = 0, bc23Idr = 0, bc23Count = 0;
     let bc40Idr = 0, bc40Count = 0;
     const perLok = {};
@@ -378,6 +384,7 @@ window.WMS_APP = (function () {
       totalUnit += q;
       if (m.status_kondisi === 'Rusak') totalRusak += q;
       else if (m.status_kondisi === 'Di Solo') totalSolo += q;
+      else if (m.status_kondisi === 'Tidak Dipakai') totalTidakDipakai += q;
       else totalAktif += q;
       perLok[m.lokator_id] = (perLok[m.lokator_id] || 0) + q;
       if (canSeePrices()) {
@@ -466,6 +473,7 @@ window.WMS_APP = (function () {
         <div class="kpi-card"><span class="kpi-label">${escapeHtml(I18N.t('lokatorAktif'))}</span><span class="kpi-value">${lokAktif}</span></div>
         <div class="kpi-card kpi-danger"><span class="kpi-label">${escapeHtml(I18N.t('mesinRusak'))}</span><span class="kpi-value">${totalRusak}</span></div>
         <div class="kpi-card kpi-amber"><span class="kpi-label">${escapeHtml(I18N.t('mesinSolo'))}</span><span class="kpi-value">${totalSolo}</span></div>
+        <div class="kpi-card kpi-muted"><span class="kpi-label">${escapeHtml(I18N.t('mesinTidakDipakai'))}</span><span class="kpi-value">${totalTidakDipakai}</span></div>
         <div class="kpi-card"><span class="kpi-label">${escapeHtml(I18N.t('trxBulanIni'))}</span><span class="kpi-value" style="font-size:18px;">+${masukCount} / -${keluarCount}</span></div>
       </section>
 
@@ -528,8 +536,9 @@ window.WMS_APP = (function () {
       aktif: I18N.t('statusAktif'),
       rusak: I18N.t('statusRusak'),
       solo: I18N.t('statusSolo'),
+      tidakDipakai: I18N.t('statusTidakDipakai'),
       unit: 'Unit'
-    });
+    }, totalTidakDipakai);
 
     const monthly = {};
     state.transaksi.forEach(t => {
@@ -778,6 +787,7 @@ window.WMS_APP = (function () {
               <option value="Aktif" ${state.filters.invStatus === 'Aktif' ? 'selected' : ''}>Aktif</option>
               <option value="Rusak" ${state.filters.invStatus === 'Rusak' ? 'selected' : ''}>Rusak</option>
               <option value="Di Solo" ${state.filters.invStatus === 'Di Solo' ? 'selected' : ''}>Di Solo</option>
+              <option value="Tidak Dipakai" ${state.filters.invStatus === 'Tidak Dipakai' ? 'selected' : ''}>Tidak Dipakai</option>
             </select>
           </div>
           <div class="field-group" style="margin:0;">
@@ -1252,17 +1262,19 @@ window.WMS_APP = (function () {
       { id: 'Pengeluaran', label: I18N.t('pengeluaran'), cls: '' },
       { id: 'Pindah Lokasi', label: I18N.t('pindahLokasi'), cls: '' },
       { id: 'Ke Solo', label: I18N.t('keSolo'), cls: 'tab-amber' },
-      { id: 'Pindah ke Rusak', label: I18N.t('keRusak'), cls: 'tab-danger' }
+      { id: 'Pindah ke Rusak', label: I18N.t('keRusak'), cls: 'tab-danger' },
+      { id: 'Pindah ke Tidak Dipakai', label: I18N.t('keTidakDipakai'), cls: 'tab-muted' }
     ];
     const active = state.filters.trxTab;
     const isRusak = active === 'Pindah ke Rusak';
     const isSolo = active === 'Ke Solo';
+    const isTidakDipakai = active === 'Pindah ke Tidak Dipakai';
 
     main.innerHTML = `
       <div class="page-header">
         <div>
           <h1 class="page-title">${escapeHtml(I18N.t('navTransaksi'))}</h1>
-          <p class="page-desc">Catat pemasukan, pengeluaran, pindah lokator, mutasi ke Solo, dan pemindahan ke lokator Rusak.</p>
+          <p class="page-desc">Catat pemasukan, pengeluaran, pindah lokator, mutasi ke Solo, Rusak, dan Tidak Dipakai.</p>
         </div>
       </div>
 
@@ -1293,7 +1305,8 @@ window.WMS_APP = (function () {
                 <label for="trx-tujuan">Lokator Tujuan *</label>
                 <select id="trx-tujuan" required>${state.lokator.map(l => `<option value="${escapeAttr(l.lokator_id)}">${escapeHtml(I18N.lokatorName(l))}</option>`).join('')}</select>
               </div>` : isSolo ? `<div class="field-group"><label>Lokator Tujuan</label><input type="text" value="Solo (Eksternal)" disabled></div>`
-              : isRusak ? `<div class="field-group"><label>Lokator Tujuan</label><input type="text" value="Rusak" disabled></div>` : ''}
+              : isRusak ? `<div class="field-group"><label>Lokator Tujuan</label><input type="text" value="Rusak" disabled></div>`
+              : isTidakDipakai ? `<div class="field-group"><label>Status Tujuan</label><input type="text" value="Tidak Dipakai (lokator tetap)" disabled></div>` : ''}
             ${active === 'Pemasukan' ? `
               <div class="field-group">
                 <label for="trx-bc">Dokumen Aju / BC</label>
@@ -1309,7 +1322,7 @@ window.WMS_APP = (function () {
             <textarea id="trx-ket" placeholder="Tulis keterangan transaksi..."></textarea>
           </div>
           <div style="display:flex;justify-content:flex-end;gap:8px;">
-            <button type="submit" class="btn ${isRusak ? 'btn-danger' : 'btn-primary'}">Simpan ${escapeHtml(active)}</button>
+            <button type="submit" class="btn ${isRusak ? 'btn-danger' : isTidakDipakai ? 'btn-dark' : 'btn-primary'}">Simpan ${escapeHtml(active)}</button>
           </div>
         </form>
       </section>
@@ -1354,6 +1367,7 @@ window.WMS_APP = (function () {
         const asal = target.lokator_id;
         if (active === 'Pemasukan') { target.qty += qty; target.lokator_id = payload.lokator_tujuan; target.status_kondisi = 'Aktif'; }
         else if (active === 'Pengeluaran') { target.qty -= qty; }
+        else if (isTidakDipakai) { target.status_kondisi = 'Tidak Dipakai'; }
         else { target.lokator_id = payload.lokator_tujuan; target.status_kondisi = isRusak ? 'Rusak' : isSolo ? 'Di Solo' : 'Aktif'; }
         state.transaksi.unshift({
           id_transaksi: 'TRX-' + Date.now().toString().slice(-5),
@@ -1452,7 +1466,11 @@ window.WMS_APP = (function () {
           <div class="field-group"><label for="sto-fisik">${escapeHtml(I18N.t('stokFisik'))} *</label><input id="sto-fisik" type="number" min="0" value="0" required></div>
           <div class="field-group">
             <label for="sto-kondisi">Kondisi Fisik</label>
-            <select id="sto-kondisi"><option value="Aktif">Aktif</option><option value="Rusak">Rusak</option></select>
+            <select id="sto-kondisi">
+              <option value="Aktif">Aktif</option>
+              <option value="Rusak">Rusak</option>
+              <option value="Tidak Dipakai">Tidak Dipakai</option>
+            </select>
           </div>
         </div>
         <div class="field-group"><label for="sto-foto">Foto Fisik STO (Kamera HP)</label><input id="sto-foto" type="file" accept="image/*" capture="environment"></div>
@@ -1547,7 +1565,7 @@ window.WMS_APP = (function () {
         s.status_approval = decision;
         if (decision === 'Disetujui' && m) {
           m.qty = s.stok_fisik;
-          m.status_kondisi = s.kondisi_fisik === 'Rusak' ? 'Rusak' : 'Aktif';
+          m.status_kondisi = s.kondisi_fisik === 'Rusak' ? 'Rusak' : s.kondisi_fisik === 'Tidak Dipakai' ? 'Tidak Dipakai' : 'Aktif';
           if (s.kondisi_fisik === 'Rusak') m.lokator_id = 'LOK-RSK';
         }
         toast('STO ' + decision.toLowerCase() + ' (pratinjau).', 'success');
@@ -2278,7 +2296,7 @@ window.WMS_APP = (function () {
 
   function renderLaporan(main) {
     const tab = state.filters.reportTab;
-    const tabs = ['Pemasukan', 'Pengeluaran', 'Stok per Lokator', 'Ke Solo', 'Rusak', 'STO'];
+    const tabs = ['Pemasukan', 'Pengeluaran', 'Stok per Lokator', 'Ke Solo', 'Rusak', 'Tidak Dipakai', 'STO'];
     const showPrice = canSeePrices();
     let cols = [];
     let rows = [];
@@ -2294,6 +2312,10 @@ window.WMS_APP = (function () {
     } else if (tab === 'Rusak') {
       cols = ['Kode', 'Nama Mesin', 'SN Internal', 'Lokator', 'QTY'];
       rows = state.mesin.filter(m => m.status_kondisi === 'Rusak' || m.lokator_id === 'LOK-RSK')
+        .map(m => [m.kode_barang, m.nama_indonesia || m.nama_barang, m.sn_internal, lokLabel(m.lokator_id), m.qty]);
+    } else if (tab === 'Tidak Dipakai') {
+      cols = ['Kode', 'Nama Mesin', 'SN Internal', 'Lokator', 'QTY'];
+      rows = state.mesin.filter(m => m.status_kondisi === 'Tidak Dipakai')
         .map(m => [m.kode_barang, m.nama_indonesia || m.nama_barang, m.sn_internal, lokLabel(m.lokator_id), m.qty]);
     } else if (tab === 'STO') {
       cols = ['ID STO', 'Tanggal', 'Kode', 'SN Internal', 'Lokator', 'Sistem', 'Fisik', 'Selisih', 'Status'];

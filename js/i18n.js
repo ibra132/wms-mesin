@@ -51,6 +51,8 @@ window.WMS_I18N = {
       statusAktif: 'Aktif',
       statusRusak: 'Rusak',
       statusSolo: 'Di Solo',
+      statusTidakDipakai: 'Tidak Dipakai',
+      mesinTidakDipakai: 'Tidak Dipakai',
       tambahMesin: 'Tambah Mesin',
       exportExcel: 'Unduh Excel',
       exportCsv: 'Unduh CSV',
@@ -87,6 +89,7 @@ window.WMS_I18N = {
       pindahLokasi: 'Pindah Lokasi',
       keSolo: 'Dibawa ke Solo',
       keRusak: 'Pindah ke Rusak',
+      keTidakDipakai: 'Pindah ke Tidak Dipakai',
       stokSistem: 'Stok Sistem',
       stokFisik: 'Stok Fisik',
       selisih: 'Selisih',
@@ -154,6 +157,8 @@ window.WMS_I18N = {
       statusAktif: '正常',
       statusRusak: '损坏',
       statusSolo: '在梭罗',
+      statusTidakDipakai: '停用/闲置',
+      mesinTidakDipakai: '停用/闲置',
       tambahMesin: '新增机械',
       exportExcel: '导出 Excel',
       exportCsv: '导出 CSV',
@@ -190,6 +195,7 @@ window.WMS_I18N = {
       pindahLokasi: '移库',
       keSolo: '调至梭罗',
       keRusak: '移至损坏区',
+      keTidakDipakai: '移至停用/闲置',
       stokSistem: '系统库存',
       stokFisik: '实盘库存',
       selisih: '差异',
@@ -230,6 +236,7 @@ window.WMS_I18N = {
   statusLabel(status) {
     if (status === 'Rusak') return this.t('statusRusak');
     if (status === 'Di Solo') return this.t('statusSolo');
+    if (status === 'Tidak Dipakai') return this.t('statusTidakDipakai');
     return this.t('statusAktif');
   },
   lokatorName(lok) {

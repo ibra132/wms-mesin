@@ -23,9 +23,10 @@ window.WMS_CHARTS = {
     container.innerHTML = `<div>${rows}</div>`;
   },
 
-  donutStatus(container, aktif, rusak, solo, labels) {
+  donutStatus(container, aktif, rusak, solo, labels, tidakDipakai) {
     if (!container) return;
-    const total = aktif + rusak + solo;
+    const idle = Number(tidakDipakai) || 0;
+    const total = aktif + rusak + solo + idle;
     if (!total) {
       container.innerHTML = `<div class="empty-state"><p>${labels.empty || 'Belum ada unit mesin.'}</p></div>`;
       return;
@@ -35,8 +36,10 @@ window.WMS_CHARTS = {
     const pAktif = (aktif / total) * c;
     const pRusak = (rusak / total) * c;
     const pSolo = (solo / total) * c;
+    const pIdle = (idle / total) * c;
     const offRusak = -pAktif;
     const offSolo = -(pAktif + pRusak);
+    const offIdle = -(pAktif + pRusak + pSolo);
     const pct = v => ((v / total) * 100).toFixed(1);
 
     container.innerHTML = `
@@ -46,6 +49,7 @@ window.WMS_CHARTS = {
           <circle cx="78" cy="78" r="${r}" fill="none" stroke="#059669" stroke-width="20" stroke-dasharray="${pAktif} ${c}" transform="rotate(-90 78 78)"></circle>
           <circle cx="78" cy="78" r="${r}" fill="none" stroke="#dc2626" stroke-width="20" stroke-dasharray="${pRusak} ${c}" stroke-dashoffset="${offRusak}" transform="rotate(-90 78 78)"></circle>
           <circle cx="78" cy="78" r="${r}" fill="none" stroke="#d97706" stroke-width="20" stroke-dasharray="${pSolo} ${c}" stroke-dashoffset="${offSolo}" transform="rotate(-90 78 78)"></circle>
+          <circle cx="78" cy="78" r="${r}" fill="none" stroke="#475569" stroke-width="20" stroke-dasharray="${pIdle} ${c}" stroke-dashoffset="${offIdle}" transform="rotate(-90 78 78)"></circle>
           <text x="78" y="75" text-anchor="middle" font-size="22" font-weight="700" fill="#0f172a">${total}</text>
           <text x="78" y="94" text-anchor="middle" font-size="11" fill="#64748b">${escapeHtml(labels.unit || 'Unit')}</text>
         </svg>
@@ -61,6 +65,10 @@ window.WMS_CHARTS = {
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <span style="display:inline-flex;align-items:center;gap:6px;"><span style="width:10px;height:10px;border-radius:50%;background:#d97706;"></span>${escapeHtml(labels.solo)}</span>
             <strong class="tabular">${solo} (${pct(solo)}%)</strong>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span style="display:inline-flex;align-items:center;gap:6px;"><span style="width:10px;height:10px;border-radius:50%;background:#475569;"></span>${escapeHtml(labels.tidakDipakai || 'Tidak Dipakai')}</span>
+            <strong class="tabular">${idle} (${pct(idle)}%)</strong>
           </div>
         </div>
       </div>
