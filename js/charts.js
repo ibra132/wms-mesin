@@ -108,7 +108,7 @@ window.WMS_CHARTS = {
         <div>
           <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;font-size:12px;margin-bottom:4px;">
             <strong style="color:#1e40af;">BC 2.3 Import (USD &amp; IDR)</strong>
-            <span class="tabular">$${Number(bc23Usd || 0).toLocaleString('en-US')} / Rp ${Number(bc23Idr || 0).toLocaleString('id-ID')} (${bc23Count || 0} unit)</span>
+            <span class="tabular">$${Number(bc23Usd || 0).toLocaleString('en-US', { maximumFractionDigits: 4 })} / Rp ${Number(bc23Idr || 0).toLocaleString('id-ID', { maximumFractionDigits: 4 })} (${bc23Count || 0} unit)</span>
           </div>
           <div style="height:14px;background:#e2e8f0;border-radius:999px;overflow:hidden;">
             <div style="width:${pct23}%;height:100%;background:#2563eb;"></div>
@@ -117,7 +117,7 @@ window.WMS_CHARTS = {
         <div>
           <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;font-size:12px;margin-bottom:4px;">
             <strong style="color:#0f172a;">BC 4.0 (IDR)</strong>
-            <span class="tabular">Rp ${Number(bc40Idr || 0).toLocaleString('id-ID')} (${bc40Count || 0} unit)</span>
+            <span class="tabular">Rp ${Number(bc40Idr || 0).toLocaleString('id-ID', { maximumFractionDigits: 4 })} (${bc40Count || 0} unit)</span>
           </div>
           <div style="height:14px;background:#e2e8f0;border-radius:999px;overflow:hidden;">
             <div style="width:${pct40}%;height:100%;background:#0f172a;"></div>

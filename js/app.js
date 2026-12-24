@@ -304,13 +304,56 @@ window.WMS_APP = (function () {
     return `<span class="pill ${jenis === 'BC 2.3' ? 'pill-bc23' : 'pill-bc40'}">${escapeHtml(jenis)}</span>`;
   }
 
+  function parsePriceInput(raw) {
+    if (typeof raw === 'number') return isFinite(raw) && raw > 0 ? raw : 0;
+    const s = String(raw === undefined || raw === null ? '' : raw)
+      .replace(/Rp|\$/gi, '')
+      .replace(/\s+/g, '')
+      .trim();
+    if (!s) return 0;
+    let norm = s;
+    const lastComma = s.lastIndexOf(',');
+    const lastDot = s.lastIndexOf('.');
+    if (lastComma > -1 && lastDot > -1) {
+      if (lastComma > lastDot) {
+        norm = s.replace(/\./g, '').replace(',', '.');
+      } else {
+        norm = s.replace(/,/g, '');
+      }
+    } else if (lastComma > -1) {
+      const commaCount = (s.match(/,/g) || []).length;
+      norm = commaCount === 1 ? s.replace(',', '.') : s.replace(/,/g, '');
+    } else if (lastDot > -1) {
+      const dotCount = (s.match(/\./g) || []).length;
+      if (dotCount > 1) norm = s.replace(/\./g, '');
+    }
+    const n = Number(norm);
+    return isFinite(n) && n >= 0 ? n : NaN;
+  }
+
+  function formatPriceInput(val) {
+    const n = Number(val);
+    if (!isFinite(n) || n <= 0) return '0';
+    return String(n).replace('.', ',');
+  }
+
+  function formatUsdNumber(val) {
+    const n = Number(val) || 0;
+    return n.toLocaleString('en-US', { maximumFractionDigits: 4 });
+  }
+
+  function formatIdrNumber(val) {
+    const n = Number(val) || 0;
+    return n.toLocaleString('id-ID', { maximumFractionDigits: 4 });
+  }
+
   function formatMoney(usd, idr) {
     if (!canSeePrices()) return '';
     const u = Number(usd) || 0;
     const i = Number(idr) || 0;
     const parts = [];
-    if (u > 0) parts.push('$' + u.toLocaleString('en-US'));
-    if (i > 0) parts.push('Rp ' + i.toLocaleString('id-ID'));
+    if (u > 0) parts.push('$' + formatUsdNumber(u));
+    if (i > 0) parts.push('Rp ' + formatIdrNumber(i));
     return parts.length ? parts.join(' / ') : '-';
   }
 
@@ -319,7 +362,7 @@ window.WMS_APP = (function () {
     const u = Number(usd) || 0;
     const i = Number(idr) || 0;
     if (u > 0 && i > 0) {
-      return `<div><strong>$${u.toLocaleString('en-US')}</strong></div><div style="font-size:11px;color:#475569;">Rp ${i.toLocaleString('id-ID')}</div>`;
+      return `<div><strong>$${formatUsdNumber(u)}</strong></div><div style="font-size:11px;color:#475569;">Rp ${formatIdrNumber(i)}</div>`;
     }
     return `<strong>${escapeHtml(formatMoney(u, i))}</strong>`;
   }
@@ -371,11 +414,11 @@ window.WMS_APP = (function () {
             <div class="price-bucket-values price-bucket-values-2">
               <div>
                 <span class="kpi-label">Total Harga USD (BC 2.3)</span>
-                <div class="kpi-value" style="font-size:clamp(18px,2.4vw,24px);">$${bc23Usd.toLocaleString('en-US')}</div>
+                <div class="kpi-value" style="font-size:clamp(18px,2.4vw,24px);">$${formatUsdNumber(bc23Usd)}</div>
               </div>
               <div>
                 <span class="kpi-label">Total Harga IDR (BC 2.3)</span>
-                <div class="kpi-value" style="font-size:clamp(18px,2.4vw,24px);">Rp ${bc23Idr.toLocaleString('id-ID')}</div>
+                <div class="kpi-value" style="font-size:clamp(18px,2.4vw,24px);">Rp ${formatIdrNumber(bc23Idr)}</div>
               </div>
             </div>
           </div>
@@ -387,7 +430,7 @@ window.WMS_APP = (function () {
             <div class="price-bucket-values">
               <div>
                 <span class="kpi-label">Total Harga IDR (BC 4.0)</span>
-                <div class="kpi-value" style="font-size:clamp(18px,2.4vw,24px);">Rp ${bc40Idr.toLocaleString('id-ID')}</div>
+                <div class="kpi-value" style="font-size:clamp(18px,2.4vw,24px);">Rp ${formatIdrNumber(bc40Idr)}</div>
               </div>
             </div>
           </div>
@@ -1073,12 +1116,13 @@ window.WMS_APP = (function () {
               <button type="button" role="tab" class="tab-btn ${priceBcMode === 'BC 4.0' ? 'active' : ''}" data-pbc="BC 4.0">BC 4.0 Lokal (IDR)</button>
             </div>
             <div id="fm-price-bc23" class="form-grid form-grid-2" ${priceBcMode === 'BC 2.3' ? '' : 'hidden'}>
-              <div class="field-group" style="margin:0;"><label for="fm-usd">Harga USD (BC 2.3 Import)</label><input id="fm-usd" type="number" min="0" step="0.01" value="${escapeAttr(priceBcMode === 'BC 2.3' ? (m.harga_usd || 0) : 0)}"></div>
-              <div class="field-group" style="margin:0;"><label for="fm-idr-23">Harga IDR (BC 2.3 Import)</label><input id="fm-idr-23" type="number" min="0" value="${escapeAttr(priceBcMode === 'BC 2.3' ? (m.harga_idr || 0) : 0)}"></div>
+              <div class="field-group" style="margin:0;"><label for="fm-usd">Harga USD (BC 2.3 Import)</label><input id="fm-usd" type="text" inputmode="decimal" class="tabular" placeholder="Contoh: 50245,75" value="${escapeAttr(priceBcMode === 'BC 2.3' ? formatPriceInput(m.harga_usd) : '0')}"></div>
+              <div class="field-group" style="margin:0;"><label for="fm-idr-23">Harga IDR (BC 2.3 Import)</label><input id="fm-idr-23" type="text" inputmode="decimal" class="tabular" placeholder="Contoh: 829494705,50" value="${escapeAttr(priceBcMode === 'BC 2.3' ? formatPriceInput(m.harga_idr) : '0')}"></div>
             </div>
             <div id="fm-price-bc40" class="form-grid" ${priceBcMode === 'BC 4.0' ? '' : 'hidden'}>
-              <div class="field-group" style="margin:0;max-width:340px;"><label for="fm-idr-40">Harga IDR (BC 4.0 Lokal)</label><input id="fm-idr-40" type="number" min="0" value="${escapeAttr(priceBcMode === 'BC 4.0' ? (m.harga_idr || 0) : 0)}"></div>
+              <div class="field-group" style="margin:0;max-width:340px;"><label for="fm-idr-40">Harga IDR (BC 4.0 Lokal)</label><input id="fm-idr-40" type="text" inputmode="decimal" class="tabular" placeholder="Contoh: 15000000,50" value="${escapeAttr(priceBcMode === 'BC 4.0' ? formatPriceInput(m.harga_idr) : '0')}"></div>
             </div>
+            <p style="margin:8px 0 0;font-size:12px;color:#475569;">Bisa memakai tanda koma (,) atau titik (.) untuk angka desimal.</p>
           </div>` : ''}
         <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
           <button type="button" class="btn btn-secondary" id="fm-cancel">${escapeHtml(I18N.t('batal'))}</button>
@@ -1136,11 +1180,22 @@ window.WMS_APP = (function () {
       if (showPrice) {
         payload.mata_uang = priceBcMode;
         if (priceBcMode === 'BC 2.3') {
-          payload.harga_usd = Number(document.getElementById('fm-usd').value) || 0;
-          payload.harga_idr = Number(document.getElementById('fm-idr-23').value) || 0;
+          const usdVal = parsePriceInput(document.getElementById('fm-usd').value);
+          const idrVal = parsePriceInput(document.getElementById('fm-idr-23').value);
+          if (isNaN(usdVal) || isNaN(idrVal)) {
+            toast('Format harga USD/IDR tidak valid. Gunakan angka dan koma/titik desimal.', 'error');
+            return;
+          }
+          payload.harga_usd = usdVal;
+          payload.harga_idr = idrVal;
         } else {
+          const idrVal = parsePriceInput(document.getElementById('fm-idr-40').value);
+          if (isNaN(idrVal)) {
+            toast('Format harga IDR tidak valid. Gunakan angka dan koma/titik desimal.', 'error');
+            return;
+          }
           payload.harga_usd = 0;
-          payload.harga_idr = Number(document.getElementById('fm-idr-40').value) || 0;
+          payload.harga_idr = idrVal;
         }
       }
 
@@ -1742,12 +1797,13 @@ window.WMS_APP = (function () {
           <div class="price-gate-box">
             <div class="price-gate-head"><span>Nilai Total Dokumen</span><span class="pill pill-lock">${escapeHtml(I18N.t('ownerManagerOnly'))}</span></div>
             <div id="fb-price-bc23" class="form-grid form-grid-2">
-              <div class="field-group" style="margin:0;"><label for="fb-usd">Total USD (BC 2.3 Import)</label><input id="fb-usd" type="number" min="0" step="0.01" value="0"></div>
-              <div class="field-group" style="margin:0;"><label for="fb-idr-23">Total IDR (BC 2.3 Import)</label><input id="fb-idr-23" type="number" min="0" value="0"></div>
+              <div class="field-group" style="margin:0;"><label for="fb-usd">Total USD (BC 2.3 Import)</label><input id="fb-usd" type="text" inputmode="decimal" class="tabular" placeholder="Contoh: 50245,75" value="0"></div>
+              <div class="field-group" style="margin:0;"><label for="fb-idr-23">Total IDR (BC 2.3 Import)</label><input id="fb-idr-23" type="text" inputmode="decimal" class="tabular" placeholder="Contoh: 829494705,50" value="0"></div>
             </div>
             <div id="fb-price-bc40" class="form-grid" hidden>
-              <div class="field-group" style="margin:0;max-width:340px;"><label for="fb-idr-40">Total IDR (BC 4.0 Lokal)</label><input id="fb-idr-40" type="number" min="0" value="0"></div>
+              <div class="field-group" style="margin:0;max-width:340px;"><label for="fb-idr-40">Total IDR (BC 4.0 Lokal)</label><input id="fb-idr-40" type="text" inputmode="decimal" class="tabular" placeholder="Contoh: 15000000,50" value="0"></div>
             </div>
+            <p style="margin:8px 0 0;font-size:12px;color:#475569;">Bisa memakai tanda koma (,) atau titik (.) untuk angka desimal.</p>
           </div>` : ''}
         <div style="display:flex;justify-content:flex-end;margin-top:14px;"><button type="submit" class="btn btn-primary">${escapeHtml(I18N.t('simpan'))}</button></div>
       </form>
@@ -1774,11 +1830,22 @@ window.WMS_APP = (function () {
       };
       if (showPrice) {
         if (jenis === 'BC 2.3') {
-          payload.harga_total_usd = Number(document.getElementById('fb-usd').value) || 0;
-          payload.harga_total_idr = Number(document.getElementById('fb-idr-23').value) || 0;
+          const usdVal = parsePriceInput(document.getElementById('fb-usd').value);
+          const idrVal = parsePriceInput(document.getElementById('fb-idr-23').value);
+          if (isNaN(usdVal) || isNaN(idrVal)) {
+            toast('Format total USD/IDR tidak valid. Gunakan angka dan koma/titik desimal.', 'error');
+            return;
+          }
+          payload.harga_total_usd = usdVal;
+          payload.harga_total_idr = idrVal;
         } else {
+          const idrVal = parsePriceInput(document.getElementById('fb-idr-40').value);
+          if (isNaN(idrVal)) {
+            toast('Format total IDR tidak valid. Gunakan angka dan koma/titik desimal.', 'error');
+            return;
+          }
           payload.harga_total_usd = 0;
-          payload.harga_total_idr = Number(document.getElementById('fb-idr-40').value) || 0;
+          payload.harga_total_idr = idrVal;
         }
       }
       if (state.preview) {
