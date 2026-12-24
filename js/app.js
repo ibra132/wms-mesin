@@ -800,6 +800,7 @@ window.WMS_APP = (function () {
           <table>
             <thead>
               <tr>
+                <th>No</th>
                 <th>Foto</th>
                 <th>${escapeHtml(I18N.t('kodeBarang'))}</th>
                 <th>${escapeHtml(I18N.t('namaIndonesia'))}</th>
@@ -814,13 +815,14 @@ window.WMS_APP = (function () {
               </tr>
             </thead>
             <tbody>
-              ${list.map(m => {
+              ${list.map((m, idx) => {
                 const bc = bcById(m.id_dokumen_bc);
                 const img = m.foto_url
                   ? `<img class="thumb" src="${escapeAttr(m.foto_url)}" alt="Foto ${escapeAttr(m.nama_indonesia)}" loading="lazy" width="44" height="44">`
                   : `<span class="thumb" aria-hidden="true">QR</span>`;
                 return `
                   <tr>
+                    <td class="tabular" style="width:42px;color:#64748b;font-weight:600;">${idx + 1}</td>
                     <td>${img}</td>
                     <td class="tabular"><strong style="color:#2563eb;">${escapeHtml(m.kode_barang)}</strong></td>
                     <td><div><strong>${escapeHtml(m.nama_indonesia || m.nama_barang)}</strong></div><div style="font-size:11px;color:#64748b;">${escapeHtml(m.nama_barang)}</div></td>
@@ -856,12 +858,12 @@ window.WMS_APP = (function () {
         </div>
 
         <div class="mobile-cards">
-          ${list.map(m => `
+          ${list.map((m, idx) => `
             <div class="m-card">
               <div class="m-card-top">
                 ${m.foto_url ? `<img class="thumb" src="${escapeAttr(m.foto_url)}" alt="${escapeAttr(m.nama_indonesia)}" loading="lazy" width="44" height="44">` : `<span class="thumb" aria-hidden="true">QR</span>`}
                 <div class="m-card-info">
-                  <div class="m-card-title">${escapeHtml(m.kode_barang)} · ${escapeHtml(m.nama_indonesia || m.nama_barang)}</div>
+                  <div class="m-card-title"><span class="tabular" style="color:#64748b;">#${idx + 1}</span> · ${escapeHtml(m.kode_barang)} · ${escapeHtml(m.nama_indonesia || m.nama_barang)}</div>
                   <div class="m-card-sub">SN: ${escapeHtml(m.sn_internal || '-')} · ${escapeHtml(lokLabel(m.lokator_id))}</div>
                   ${showPrice ? `<div class="m-card-sub"><strong>${escapeHtml(formatMoney(m.harga_usd, m.harga_idr))}</strong></div>` : ''}
                 </div>
@@ -2277,6 +2279,9 @@ window.WMS_APP = (function () {
         .filter(t => tab === 'Ke Solo' ? (t.jenis_transaksi === 'Ke Solo' || t.lokator_tujuan === 'LOK-SLO') : t.jenis_transaksi === tab)
         .map(t => [t.id_transaksi, t.tanggal, t.jenis_transaksi, t.kode_barang, t.sn_internal, lokLabel(t.lokator_asal), lokLabel(t.lokator_tujuan), t.qty, t.keterangan || '-']);
     }
+
+    cols = ['No', ...cols];
+    rows = rows.map((r, idx) => [idx + 1, ...r]);
 
     main.innerHTML = `
       <div class="page-header no-print">
