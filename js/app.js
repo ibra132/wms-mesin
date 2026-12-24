@@ -1029,22 +1029,35 @@ window.WMS_APP = (function () {
     document.getElementById('del-m-confirm').addEventListener('click', async e => {
       const btn = e.currentTarget;
       btn.disabled = true;
+      const prevIdx = state.mesin.findIndex(x => x.id_mesin === m.id_mesin);
+      const prevRow = prevIdx >= 0 ? { ...state.mesin[prevIdx] } : null;
       if (state.preview) {
-        state.mesin = state.mesin.filter(x => x.id_mesin !== m.id_mesin);
+        if (prevIdx >= 0) state.mesin.splice(prevIdx, 1);
         toast('Data mesin dihapus (pratinjau).', 'success');
         closeModal();
-        renderCurrentRoute();
+        renderCurrentRoutePreserveScroll();
         return;
       }
-      const res = await API.call('deleteMesin', { id_mesin: m.id_mesin });
-      btn.disabled = false;
-      if (!res.success) {
-        toast(res.message || 'Gagal menghapus data mesin.', 'error');
-        return;
-      }
-      toast(res.message || 'Data mesin berhasil dihapus.', 'success');
+      if (prevIdx >= 0) state.mesin.splice(prevIdx, 1);
+      persistSwrState();
       closeModal();
-      await bootFromServer();
+      renderCurrentRoutePreserveScroll();
+      toast('Menghapus data mesin...', 'info');
+      API.call('deleteMesin', { id_mesin: m.id_mesin }).then(res => {
+        if (!res.success) {
+          if (prevRow) state.mesin.splice(prevIdx, 0, prevRow);
+          persistSwrState();
+          if (document.getElementById('modal-root').hidden) renderCurrentRoutePreserveScroll();
+          toast(res.message || 'Gagal menghapus data mesin.', 'error');
+          return;
+        }
+        toast(res.message || 'Data mesin berhasil dihapus.', 'success');
+      }).catch(() => {
+        if (prevRow) state.mesin.splice(prevIdx, 0, prevRow);
+        persistSwrState();
+        if (document.getElementById('modal-root').hidden) renderCurrentRoutePreserveScroll();
+        toast('Gagal menghapus data mesin. Periksa koneksi internet.', 'error');
+      });
     });
   }
 
@@ -1339,7 +1352,7 @@ window.WMS_APP = (function () {
           if (isEdit) {
             Object.assign(existing, payload);
           } else {
-            state.mesin.unshift({ ...payload, id_mesin: 'MSN-' + Date.now() });
+            state.mesin.push({ ...payload, id_mesin: 'MSN-' + Date.now() });
           }
           toast('Data mesin tersimpan (pratinjau).', 'success');
           closeModal();
@@ -1365,7 +1378,8 @@ window.WMS_APP = (function () {
         if (isEdit) {
           if (prevIdx >= 0) state.mesin[prevIdx] = optimisticRow;
         } else {
-          state.mesin.unshift(optimisticRow);
+          // Taruh di urutan paling bawah agar sama persis dengan urutan baris Google Sheets.
+          state.mesin.push(optimisticRow);
         }
 
         if (!photoFile) persistSwrState();
@@ -1395,6 +1409,11 @@ window.WMS_APP = (function () {
                 id_mesin: realId,
                 foto_url: payload.foto_url
               };
+            }
+            if (realId !== tempId) {
+              document.querySelectorAll(`[data-detail="${CSS.escape ? CSS.escape(tempId) : tempId}"]`).forEach(el => {
+                el.dataset.detail = realId;
+              });
             }
             persistSwrState();
             if (photoFile && document.getElementById('modal-root').hidden) {
