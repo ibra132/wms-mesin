@@ -844,13 +844,7 @@ window.WMS_APP = (function () {
                       return tag + formatMoneyHtml(m.harga_usd, m.harga_idr);
                     })()}</td>` : ''}
                     <td>
-                      <div class="row-actions">
-                        <button type="button" class="btn btn-secondary btn-sm" data-detail="${escapeAttr(m.id_mesin)}">Detail</button>
-                        <button type="button" class="btn btn-secondary btn-sm" data-dup-m="${escapeAttr(m.id_mesin)}">Duplikat</button>
-                        <button type="button" class="btn btn-secondary btn-sm" data-bar-m="${escapeAttr(m.id_mesin)}">Barcode</button>
-                        <button type="button" class="btn btn-secondary btn-sm" data-print-m="${escapeAttr(m.id_mesin)}">QR</button>
-                        ${showPrice ? `<button type="button" class="btn btn-danger-outline btn-sm" data-del-m="${escapeAttr(m.id_mesin)}">Hapus</button>` : ''}
-                      </div>
+                      <button type="button" class="btn btn-secondary btn-sm" data-detail="${escapeAttr(m.id_mesin)}">Detail</button>
                     </td>
                   </tr>`;
               }).join('')}
@@ -872,13 +866,7 @@ window.WMS_APP = (function () {
               </div>
               <div class="m-card-meta">
                 <span class="tabular" style="font-size:12px;">QTY: <strong>${m.qty}</strong></span>
-                <div class="row-actions">
-                  <button type="button" class="btn btn-secondary btn-sm" data-detail="${escapeAttr(m.id_mesin)}">Detail</button>
-                  <button type="button" class="btn btn-secondary btn-sm" data-dup-m="${escapeAttr(m.id_mesin)}">Duplikat</button>
-                  <button type="button" class="btn btn-secondary btn-sm" data-bar-m="${escapeAttr(m.id_mesin)}">Barcode</button>
-                  <button type="button" class="btn btn-secondary btn-sm" data-print-m="${escapeAttr(m.id_mesin)}">QR</button>
-                  ${showPrice ? `<button type="button" class="btn btn-danger-outline btn-sm" data-del-m="${escapeAttr(m.id_mesin)}">Hapus</button>` : ''}
-                </div>
+                <button type="button" class="btn btn-secondary btn-sm" data-detail="${escapeAttr(m.id_mesin)}">Detail</button>
               </div>
             </div>
           `).join('')}
@@ -913,22 +901,6 @@ window.WMS_APP = (function () {
     main.querySelectorAll('[data-detail]').forEach(btn => btn.addEventListener('click', () => {
       const m = state.mesin.find(x => x.id_mesin === btn.dataset.detail);
       if (m) openMesinDetail(m);
-    }));
-    main.querySelectorAll('[data-dup-m]').forEach(btn => btn.addEventListener('click', () => {
-      const m = state.mesin.find(x => x.id_mesin === btn.dataset.dupM);
-      if (m) openMesinForm(m, { isDuplicate: true });
-    }));
-    main.querySelectorAll('[data-bar-m]').forEach(btn => btn.addEventListener('click', () => {
-      const m = state.mesin.find(x => x.id_mesin === btn.dataset.barM);
-      if (m) printSnBarcode(m);
-    }));
-    main.querySelectorAll('[data-print-m]').forEach(btn => btn.addEventListener('click', () => {
-      const m = state.mesin.find(x => x.id_mesin === btn.dataset.printM);
-      if (m) printMesinLabel(m);
-    }));
-    main.querySelectorAll('[data-del-m]').forEach(btn => btn.addEventListener('click', () => {
-      const m = state.mesin.find(x => x.id_mesin === btn.dataset.delM);
-      if (m) confirmDeleteMesin(m);
     }));
   }
 
