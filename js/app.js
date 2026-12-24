@@ -803,6 +803,99 @@ window.WMS_APP = (function () {
     });
   }
 
+  function renderInventoriResultsHtml(list, showPrice) {
+    if (!list.length) {
+      return `
+        <div class="empty-state">
+          <h3>${escapeHtml(state.mesin.length ? I18N.t('filterEmptyTitle') : I18N.t('emptyInvTitle'))}</h3>
+          <p>${escapeHtml(state.mesin.length ? I18N.t('filterEmptyDesc') : I18N.t('emptyInvDesc'))}</p>
+          <button type="button" class="btn btn-primary" id="btn-empty-add">${escapeHtml(I18N.t('tambahMesin'))}</button>
+        </div>
+      `;
+    }
+    const isMobile = window.matchMedia && window.matchMedia('(max-width: 767px)').matches;
+    if (isMobile) {
+      return `
+        <div class="mobile-cards">
+          ${list.map((m, idx) => `
+            <div class="m-card">
+              <div class="m-card-top">
+                ${m.foto_url ? `<img class="thumb" src="${escapeAttr(m.foto_url)}" alt="${escapeAttr(m.nama_indonesia)}" loading="lazy" decoding="async" width="44" height="44">` : `<span class="thumb" aria-hidden="true">QR</span>`}
+                <div class="m-card-info">
+                  <div class="m-card-title"><span class="tabular" style="color:#64748b;">#${idx + 1}</span> · ${escapeHtml(m.kode_barang)} · ${escapeHtml(m.nama_indonesia || m.nama_barang)}</div>
+                  <div class="m-card-sub">SN: ${escapeHtml(m.sn_internal || '-')} · ${escapeHtml(lokLabel(m.lokator_id))}</div>
+                  ${showPrice ? `<div class="m-card-sub"><strong>${escapeHtml(formatMoney(m.harga_usd, m.harga_idr))}</strong></div>` : ''}
+                </div>
+                ${statusPill(m.status_kondisi)}
+              </div>
+              <div class="m-card-meta">
+                <span class="tabular" style="font-size:12px;">QTY: <strong>${m.qty}</strong></span>
+                <button type="button" class="btn btn-secondary btn-sm" data-detail="${escapeAttr(m.id_mesin)}">Detail</button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+    return `
+      <div class="desktop-only-table table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>No</th>
+              <th>Foto</th>
+              <th>${escapeHtml(I18N.t('kodeBarang'))}</th>
+              <th>${escapeHtml(I18N.t('namaIndonesia'))}</th>
+              <th>SN Internal / Original</th>
+              <th>${escapeHtml(I18N.t('tipe'))} / ${escapeHtml(I18N.t('merek'))}</th>
+              <th>${escapeHtml(I18N.t('lokator'))}</th>
+              <th>${escapeHtml(I18N.t('qty'))}</th>
+              <th>${escapeHtml(I18N.t('status'))}</th>
+              <th>BC / ATA</th>
+              ${showPrice ? `<th>${escapeHtml(I18N.t('harga'))}</th>` : ''}
+              <th>${escapeHtml(I18N.t('aksi'))}</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${list.map((m, idx) => {
+              const bc = bcById(m.id_dokumen_bc);
+              const img = m.foto_url
+                ? `<img class="thumb" src="${escapeAttr(m.foto_url)}" alt="Foto ${escapeAttr(m.nama_indonesia)}" loading="lazy" decoding="async" width="44" height="44">`
+                : `<span class="thumb" aria-hidden="true">QR</span>`;
+              return `
+                <tr>
+                  <td class="tabular" style="width:42px;color:#64748b;font-weight:600;">${idx + 1}</td>
+                  <td>${img}</td>
+                  <td class="tabular"><strong style="color:#2563eb;">${escapeHtml(m.kode_barang)}</strong></td>
+                  <td><div><strong>${escapeHtml(m.nama_indonesia || m.nama_barang)}</strong></div><div style="font-size:11px;color:#64748b;">${escapeHtml(m.nama_barang)}</div></td>
+                  <td class="tabular">
+                    <div><strong>${escapeHtml(m.sn_internal || '-')}</strong></div>
+                    <div style="font-size:11px;color:#64748b;">${escapeHtml(m.sn_original || '-')}</div>
+                  </td>
+                  <td><div>${escapeHtml(m.tipe || '-')}</div><div style="font-size:11px;color:#64748b;">${escapeHtml(m.merek || '-')}</div></td>
+                  <td>${escapeHtml(lokLabel(m.lokator_id))}</td>
+                  <td class="tabular"><strong>${escapeHtml(m.qty)}</strong> ${escapeHtml(m.satuan || '')}</td>
+                  <td>${statusPill(m.status_kondisi)}</td>
+                  <td>
+                    <div>${bc ? bcPill(bc.jenis_bc) : (m.id_dokumen_bc ? `<span class="tabular" style="font-size:12px;">${escapeHtml(m.id_dokumen_bc)}</span>` : '-')}</div>
+                    <div class="tabular" style="font-size:11px;color:#64748b;">${bc ? escapeHtml(bc.ata || '-') : ''}</div>
+                  </td>
+                  ${showPrice ? `<td class="tabular">${(() => {
+                    const t = machineBcType(m);
+                    const tag = t ? `<span class="pill ${t === 'BC 2.3' ? 'pill-bc23' : 'pill-bc40'}" style="margin-bottom:3px;font-size:10px;">${escapeHtml(t)}</span>` : '';
+                    return tag + formatMoneyHtml(m.harga_usd, m.harga_idr);
+                  })()}</td>` : ''}
+                  <td>
+                    <button type="button" class="btn btn-secondary btn-sm" data-detail="${escapeAttr(m.id_mesin)}">Detail</button>
+                  </td>
+                </tr>`;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
   function renderInventori(main) {
     const list = filteredMesin();
     const showPrice = canSeePrices();
@@ -859,118 +952,55 @@ window.WMS_APP = (function () {
           </div>
         </div>
         <div class="filter-footer">
-          <span class="filter-count tabular">Menampilkan ${list.length} dari ${state.mesin.length} data mesin</span>
+          <span class="filter-count tabular" id="inv-count">Menampilkan ${list.length} dari ${state.mesin.length} data mesin</span>
           <button type="button" class="btn btn-ghost btn-sm" id="btn-inv-reset">${escapeHtml(I18N.t('resetFilter'))}</button>
         </div>
       </section>
 
-      ${list.length ? `
-        <div class="desktop-only-table table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>No</th>
-                <th>Foto</th>
-                <th>${escapeHtml(I18N.t('kodeBarang'))}</th>
-                <th>${escapeHtml(I18N.t('namaIndonesia'))}</th>
-                <th>SN Internal / Original</th>
-                <th>${escapeHtml(I18N.t('tipe'))} / ${escapeHtml(I18N.t('merek'))}</th>
-                <th>${escapeHtml(I18N.t('lokator'))}</th>
-                <th>${escapeHtml(I18N.t('qty'))}</th>
-                <th>${escapeHtml(I18N.t('status'))}</th>
-                <th>BC / ATA</th>
-                ${showPrice ? `<th>${escapeHtml(I18N.t('harga'))}</th>` : ''}
-                <th>${escapeHtml(I18N.t('aksi'))}</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${list.map((m, idx) => {
-                const bc = bcById(m.id_dokumen_bc);
-                const img = m.foto_url
-                  ? `<img class="thumb" src="${escapeAttr(m.foto_url)}" alt="Foto ${escapeAttr(m.nama_indonesia)}" loading="lazy" width="44" height="44">`
-                  : `<span class="thumb" aria-hidden="true">QR</span>`;
-                return `
-                  <tr>
-                    <td class="tabular" style="width:42px;color:#64748b;font-weight:600;">${idx + 1}</td>
-                    <td>${img}</td>
-                    <td class="tabular"><strong style="color:#2563eb;">${escapeHtml(m.kode_barang)}</strong></td>
-                    <td><div><strong>${escapeHtml(m.nama_indonesia || m.nama_barang)}</strong></div><div style="font-size:11px;color:#64748b;">${escapeHtml(m.nama_barang)}</div></td>
-                    <td class="tabular">
-                      <div><strong>${escapeHtml(m.sn_internal || '-')}</strong></div>
-                      <div style="font-size:11px;color:#64748b;">${escapeHtml(m.sn_original || '-')}</div>
-                    </td>
-                    <td><div>${escapeHtml(m.tipe || '-')}</div><div style="font-size:11px;color:#64748b;">${escapeHtml(m.merek || '-')}</div></td>
-                    <td>${escapeHtml(lokLabel(m.lokator_id))}</td>
-                    <td class="tabular"><strong>${escapeHtml(m.qty)}</strong> ${escapeHtml(m.satuan || '')}</td>
-                    <td>${statusPill(m.status_kondisi)}</td>
-                    <td>
-                      <div>${bc ? bcPill(bc.jenis_bc) : (m.id_dokumen_bc ? `<span class="tabular" style="font-size:12px;">${escapeHtml(m.id_dokumen_bc)}</span>` : '-')}</div>
-                      <div class="tabular" style="font-size:11px;color:#64748b;">${bc ? escapeHtml(bc.ata || '-') : ''}</div>
-                    </td>
-                    ${showPrice ? `<td class="tabular">${(() => {
-                      const t = machineBcType(m);
-                      const tag = t ? `<span class="pill ${t === 'BC 2.3' ? 'pill-bc23' : 'pill-bc40'}" style="margin-bottom:3px;font-size:10px;">${escapeHtml(t)}</span>` : '';
-                      return tag + formatMoneyHtml(m.harga_usd, m.harga_idr);
-                    })()}</td>` : ''}
-                    <td>
-                      <button type="button" class="btn btn-secondary btn-sm" data-detail="${escapeAttr(m.id_mesin)}">Detail</button>
-                    </td>
-                  </tr>`;
-              }).join('')}
-            </tbody>
-          </table>
-        </div>
-
-        <div class="mobile-cards">
-          ${list.map((m, idx) => `
-            <div class="m-card">
-              <div class="m-card-top">
-                ${m.foto_url ? `<img class="thumb" src="${escapeAttr(m.foto_url)}" alt="${escapeAttr(m.nama_indonesia)}" loading="lazy" width="44" height="44">` : `<span class="thumb" aria-hidden="true">QR</span>`}
-                <div class="m-card-info">
-                  <div class="m-card-title"><span class="tabular" style="color:#64748b;">#${idx + 1}</span> · ${escapeHtml(m.kode_barang)} · ${escapeHtml(m.nama_indonesia || m.nama_barang)}</div>
-                  <div class="m-card-sub">SN: ${escapeHtml(m.sn_internal || '-')} · ${escapeHtml(lokLabel(m.lokator_id))}</div>
-                  ${showPrice ? `<div class="m-card-sub"><strong>${escapeHtml(formatMoney(m.harga_usd, m.harga_idr))}</strong></div>` : ''}
-                </div>
-                ${statusPill(m.status_kondisi)}
-              </div>
-              <div class="m-card-meta">
-                <span class="tabular" style="font-size:12px;">QTY: <strong>${m.qty}</strong></span>
-                <button type="button" class="btn btn-secondary btn-sm" data-detail="${escapeAttr(m.id_mesin)}">Detail</button>
-              </div>
-            </div>
-          `).join('')}
-        </div>
-      ` : `
-        <div class="empty-state">
-          <h3>${escapeHtml(state.mesin.length ? I18N.t('filterEmptyTitle') : I18N.t('emptyInvTitle'))}</h3>
-          <p>${escapeHtml(state.mesin.length ? I18N.t('filterEmptyDesc') : I18N.t('emptyInvDesc'))}</p>
-          <button type="button" class="btn btn-primary" id="btn-empty-add">${escapeHtml(I18N.t('tambahMesin'))}</button>
-        </div>
-      `}
+      <div id="inv-results">${renderInventoriResultsHtml(list, showPrice)}</div>
     `;
 
+    const resultsEl = document.getElementById('inv-results');
+    const countEl = document.getElementById('inv-count');
+
+    const bindResultActions = () => {
+      const emptyAdd = document.getElementById('btn-empty-add');
+      if (emptyAdd) emptyAdd.addEventListener('click', () => openMesinForm());
+      if (!resultsEl) return;
+      resultsEl.querySelectorAll('[data-detail]').forEach(btn => btn.addEventListener('click', () => {
+        const m = state.mesin.find(x => x.id_mesin === btn.dataset.detail);
+        if (m) openMesinDetail(m);
+      }));
+    };
+
+    const refreshResults = () => {
+      const next = filteredMesin();
+      if (countEl) countEl.textContent = `Menampilkan ${next.length} dari ${state.mesin.length} data mesin`;
+      if (resultsEl) resultsEl.innerHTML = renderInventoriResultsHtml(next, showPrice);
+      bindResultActions();
+    };
+
+    let _qTimer = null;
     document.getElementById('inv-q').addEventListener('input', e => {
       state.filters.invQ = e.target.value;
-      renderInventori(main);
-      const inp = document.getElementById('inv-q');
-      if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+      clearTimeout(_qTimer);
+      _qTimer = setTimeout(refreshResults, 180);
     });
-    document.getElementById('inv-lok').addEventListener('change', e => { state.filters.invLok = e.target.value; renderInventori(main); });
-    document.getElementById('inv-status').addEventListener('change', e => { state.filters.invStatus = e.target.value; renderInventori(main); });
-    document.getElementById('inv-bc').addEventListener('change', e => { state.filters.invBc = e.target.value; renderInventori(main); });
+    document.getElementById('inv-lok').addEventListener('change', e => { state.filters.invLok = e.target.value; refreshResults(); });
+    document.getElementById('inv-status').addEventListener('change', e => { state.filters.invStatus = e.target.value; refreshResults(); });
+    document.getElementById('inv-bc').addEventListener('change', e => { state.filters.invBc = e.target.value; refreshResults(); });
     document.getElementById('btn-inv-reset').addEventListener('click', () => {
       state.filters.invQ = ''; state.filters.invLok = ''; state.filters.invStatus = ''; state.filters.invBc = '';
-      renderInventori(main);
+      document.getElementById('inv-q').value = '';
+      document.getElementById('inv-lok').value = '';
+      document.getElementById('inv-status').value = '';
+      document.getElementById('inv-bc').value = '';
+      refreshResults();
     });
     document.getElementById('btn-add-mesin').addEventListener('click', () => openMesinForm());
-    const emptyAdd = document.getElementById('btn-empty-add');
-    if (emptyAdd) emptyAdd.addEventListener('click', () => openMesinForm());
     document.getElementById('btn-inv-csv').addEventListener('click', () => exportTable('inventori', 'csv'));
 
-    main.querySelectorAll('[data-detail]').forEach(btn => btn.addEventListener('click', () => {
-      const m = state.mesin.find(x => x.id_mesin === btn.dataset.detail);
-      if (m) openMesinDetail(m);
-    }));
+    bindResultActions();
   }
 
   function confirmDeleteMesin(m) {

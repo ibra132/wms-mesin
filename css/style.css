@@ -36,7 +36,13 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 
-html, body {
+html {
+  margin: 0;
+  padding: 0;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
   margin: 0;
   padding: 0;
   font-family: var(--font);
@@ -44,7 +50,7 @@ html, body {
   line-height: 1.5;
   color: var(--text);
   background: var(--canvas);
-  overflow-x: hidden;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -55,6 +61,12 @@ a[href], button:not(:disabled), summary, select:not(:disabled),
 label[for], input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled),
 [role="button"], [role="tab"] {
   cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: rgba(37, 99, 235, 0.14);
+}
+
+input, select, textarea {
+  touch-action: manipulation;
 }
 
 button:disabled, input:disabled, select:disabled, textarea:disabled {
