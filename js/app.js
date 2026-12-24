@@ -72,7 +72,43 @@ window.WMS_APP = (function () {
   }
 
   function bcById(id) {
-    return state.dokumenBc.find(b => b.id_dokumen_bc === id) || null;
+    if (!id) return null;
+    const raw = String(id).trim();
+    return state.dokumenBc.find(b => b.id_dokumen_bc === raw || b.no_aju === raw) || null;
+  }
+
+  function supplierTextLabel(val) {
+    const raw = String(val || '').trim();
+    if (!raw) return '-';
+    const found = state.supplier.find(s => s.id_supplier === raw || s.nama_supplier === raw);
+    return found ? found.nama_supplier : raw;
+  }
+
+  function bcTextLabel(val) {
+    const raw = String(val || '').trim();
+    if (!raw) return '-';
+    const bc = bcById(raw);
+    return bc ? `${bc.jenis_bc} · ${bc.no_aju}` : raw;
+  }
+
+  function bcKindFromValue(val) {
+    const bc = bcById(val);
+    if (bc) return bc.jenis_bc;
+    const norm = String(val || '').toUpperCase().replace(/\s+/g, '');
+    if (norm.includes('BC2.3') || norm.includes('BC23')) return 'BC 2.3';
+    if (norm.includes('BC4.0') || norm.includes('BC40')) return 'BC 4.0';
+    return '';
+  }
+
+  function bcDatalistOptions() {
+    return state.dokumenBc.map(b => {
+      const label = `${b.jenis_bc} · ${b.no_aju}`;
+      return `<option value="${escapeAttr(b.no_aju)}">${escapeHtml(label)}</option>`;
+    }).join('');
+  }
+
+  function supplierDatalistOptions() {
+    return state.supplier.map(s => `<option value="${escapeAttr(s.nama_supplier)}"></option>`).join('');
   }
 
   function toast(msg, type = 'info') {
@@ -609,9 +645,10 @@ window.WMS_APP = (function () {
       if (state.filters.invLok && m.lokator_id !== state.filters.invLok) return false;
       if (state.filters.invStatus && m.status_kondisi !== state.filters.invStatus) return false;
       const bc = bcById(m.id_dokumen_bc);
-      if (state.filters.invBc && (!bc || bc.jenis_bc !== state.filters.invBc)) return false;
+      const bcKind = bcKindFromValue(m.id_dokumen_bc);
+      if (state.filters.invBc && bcKind !== state.filters.invBc) return false;
       if (!q) return true;
-      const hay = [m.kode_barang, m.nama_barang, m.nama_indonesia, m.sn_internal, m.sn_original, m.tipe, m.merek, bc ? bc.no_aju : ''].join(' ').toLowerCase();
+      const hay = [m.kode_barang, m.nama_barang, m.nama_indonesia, m.sn_internal, m.sn_original, m.tipe, m.merek, m.id_dokumen_bc || '', bc ? bc.no_aju : ''].join(' ').toLowerCase();
       return hay.includes(q);
     });
   }
@@ -713,7 +750,10 @@ window.WMS_APP = (function () {
                     <td>${escapeHtml(lokLabel(m.lokator_id))}</td>
                     <td class="tabular"><strong>${escapeHtml(m.qty)}</strong> ${escapeHtml(m.satuan || '')}</td>
                     <td>${statusPill(m.status_kondisi)}</td>
-                    <td><div>${bc ? bcPill(bc.jenis_bc) : '-'}</div><div class="tabular" style="font-size:11px;color:#64748b;">${bc ? escapeHtml(bc.ata || '-') : ''}</div></td>
+                    <td>
+                      <div>${bc ? bcPill(bc.jenis_bc) : (m.id_dokumen_bc ? `<span class="tabular" style="font-size:12px;">${escapeHtml(m.id_dokumen_bc)}</span>` : '-')}</div>
+                      <div class="tabular" style="font-size:11px;color:#64748b;">${bc ? escapeHtml(bc.ata || '-') : ''}</div>
+                    </td>
                     ${showPrice ? `<td class="tabular"><strong>${escapeHtml(formatMoney(m.harga_usd, m.harga_idr))}</strong></td>` : ''}
                     <td>
                       <div class="row-actions">
@@ -849,7 +889,7 @@ window.WMS_APP = (function () {
             <div><strong>SN Original</strong><div class="tabular">${escapeHtml(m.sn_original || '-')}</div></div>
             <div><strong>Tipe / Merek</strong><div>${escapeHtml(m.tipe || '-')} / ${escapeHtml(m.merek || '-')}</div></div>
             <div><strong>Lokator</strong><div>${escapeHtml(lokLabel(m.lokator_id))}</div></div>
-            <div><strong>Dokumen BC</strong><div>${bc ? `${escapeHtml(bc.jenis_bc)} · ${escapeHtml(bc.no_aju)}` : '-'}</div></div>
+            <div><strong>Dokumen BC</strong><div>${escapeHtml(bcTextLabel(m.id_dokumen_bc))}</div></div>
             <div><strong>ATA</strong><div class="tabular">${bc ? escapeHtml(bc.ata || '-') : '-'}</div></div>
           </div>
           ${canSeePrices() ? `
@@ -920,7 +960,8 @@ window.WMS_APP = (function () {
           <div class="field-group"><label for="fm-qty">${escapeHtml(I18N.t('qty'))}</label><input id="fm-qty" type="number" min="0" value="${escapeAttr(m.qty !== undefined ? m.qty : 1)}" ${existing ? 'disabled' : ''}></div>
           <div class="field-group">
             <label for="fm-bc">${escapeHtml(I18N.t('dokBc'))}</label>
-            <select id="fm-bc"><option value="">-- Tanpa Dokumen BC --</option>${state.dokumenBc.map(b => `<option value="${escapeAttr(b.id_dokumen_bc)}" ${m.id_dokumen_bc === b.id_dokumen_bc ? 'selected' : ''}>${escapeHtml(b.jenis_bc)} · ${escapeHtml(b.no_aju)}</option>`).join('')}</select>
+            <input id="fm-bc" type="text" list="fm-bc-list" value="${escapeAttr(m.id_dokumen_bc || '')}" placeholder="Ketik manual No. Aju / BC 2.3 / BC 4.0...">
+            <datalist id="fm-bc-list">${bcDatalistOptions()}</datalist>
           </div>
           <div class="field-group">
             <label for="fm-foto">Upload Foto Mesin (Kamera HP)</label>
@@ -976,7 +1017,7 @@ window.WMS_APP = (function () {
         merek: document.getElementById('fm-merek').value.trim(),
         lokator_id: document.getElementById('fm-lok').value,
         qty: Number(document.getElementById('fm-qty').value) || 0,
-        id_dokumen_bc: document.getElementById('fm-bc').value,
+        id_dokumen_bc: document.getElementById('fm-bc').value.trim(),
         foto_url: fotoUrl
       };
       if (showPrice) {
@@ -1055,7 +1096,8 @@ window.WMS_APP = (function () {
             ${active === 'Pemasukan' ? `
               <div class="field-group">
                 <label for="trx-bc">Dokumen Aju / BC</label>
-                <select id="trx-bc"><option value="">-- Opsional --</option>${state.dokumenBc.map(b => `<option value="${escapeAttr(b.id_dokumen_bc)}">${escapeHtml(b.jenis_bc)} · ${escapeHtml(b.no_aju)}</option>`).join('')}</select>
+                <input id="trx-bc" type="text" list="trx-bc-list" placeholder="Ketik manual No. Aju / BC 2.3 / BC 4.0...">
+                <datalist id="trx-bc-list">${bcDatalistOptions()}</datalist>
               </div>` : ''}
             <div class="field-group">
               <label for="trx-foto">Foto Bukti (Kamera HP)</label>
@@ -1095,7 +1137,7 @@ window.WMS_APP = (function () {
         tanggal: document.getElementById('trx-tgl').value,
         qty,
         lokator_tujuan: document.getElementById('trx-tujuan') ? document.getElementById('trx-tujuan').value : (isSolo ? 'LOK-SLO' : isRusak ? 'LOK-RSK' : target.lokator_id),
-        id_dokumen_bc: document.getElementById('trx-bc') ? document.getElementById('trx-bc').value : '',
+        id_dokumen_bc: document.getElementById('trx-bc') ? document.getElementById('trx-bc').value.trim() : '',
         keterangan: document.getElementById('trx-ket').value.trim()
       };
 
@@ -1439,7 +1481,7 @@ window.WMS_APP = (function () {
           <button type="button" class="btn btn-primary" id="btn-add-bc">Tambah Dokumen BC</button>
         </div>
         <div class="table-wrap"><table>
-          <thead><tr><th>Jenis BC</th><th>No. Aju</th><th>Tgl Aju</th><th>No. Pendaftaran</th><th>Tgl BC</th><th>ATA</th>${showPrice ? '<th>Harga Total (Owner/Manajer)</th>' : ''}</tr></thead>
+          <thead><tr><th>Jenis BC</th><th>No. Aju</th><th>Tgl Aju</th><th>No. Pendaftaran</th><th>Tgl BC</th><th>ATA</th><th>Supplier</th>${showPrice ? '<th>Harga Total (Owner/Manajer)</th>' : ''}</tr></thead>
           <tbody>${state.dokumenBc.map(b => `
             <tr>
               <td>${bcPill(b.jenis_bc)}</td>
@@ -1448,8 +1490,9 @@ window.WMS_APP = (function () {
               <td class="tabular">${escapeHtml(b.no_pendaftaran)}</td>
               <td class="tabular">${escapeHtml(b.tgl_bc)}</td>
               <td class="tabular">${escapeHtml(b.ata)}</td>
+              <td>${escapeHtml(supplierTextLabel(b.id_supplier))}</td>
               ${showPrice ? `<td class="tabular"><strong>${escapeHtml(formatMoney(b.harga_total_usd, b.harga_total_idr))}</strong></td>` : ''}
-            </tr>`).join('') || '<tr><td colspan="7">Belum ada dokumen BC.</td></tr>'}
+            </tr>`).join('') || `<tr><td colspan="${showPrice ? 8 : 7}">Belum ada dokumen BC.</td></tr>`}
           </tbody>
         </table></div>
       `;
@@ -1572,7 +1615,11 @@ window.WMS_APP = (function () {
           <div class="field-group"><label for="fb-daftar">No. Pendaftaran</label><input id="fb-daftar" type="text"></div>
           <div class="field-group"><label for="fb-tgl-bc">Tgl BC</label><input id="fb-tgl-bc" type="date"></div>
           <div class="field-group"><label for="fb-ata">ATA (Kedatangan Aktual)</label><input id="fb-ata" type="date"></div>
-          <div class="field-group"><label for="fb-sup">Supplier</label><select id="fb-sup"><option value="">-- Opsional --</option>${state.supplier.map(s => `<option value="${escapeAttr(s.id_supplier)}">${escapeHtml(s.nama_supplier)}</option>`).join('')}</select></div>
+          <div class="field-group">
+            <label for="fb-sup">Supplier</label>
+            <input id="fb-sup" type="text" list="fb-sup-list" placeholder="Ketik nama supplier manual...">
+            <datalist id="fb-sup-list">${supplierDatalistOptions()}</datalist>
+          </div>
         </div>
         ${showPrice ? `
           <div class="price-gate-box">
@@ -1595,7 +1642,7 @@ window.WMS_APP = (function () {
         no_pendaftaran: document.getElementById('fb-daftar').value.trim(),
         tgl_bc: document.getElementById('fb-tgl-bc').value,
         ata: document.getElementById('fb-ata').value,
-        id_supplier: document.getElementById('fb-sup').value
+        id_supplier: document.getElementById('fb-sup').value.trim()
       };
       if (showPrice) {
         payload.harga_total_usd = jenis === 'BC 2.3' ? Number(document.getElementById('fb-usd').value) || 0 : 0;
