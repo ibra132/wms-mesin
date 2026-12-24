@@ -98,29 +98,29 @@ window.WMS_CHARTS = {
     `;
   },
 
-  assetCompare(container, usdCount, usdTotal, idrCount, idrTotal) {
+  assetCompare(container, bc23Count, bc23Usd, bc23Idr, bc40Count, bc40Idr) {
     if (!container) return;
-    const totalUnit = Math.max(1, usdCount + idrCount);
-    const pctUsd = Math.round((usdCount / totalUnit) * 100);
-    const pctIdr = 100 - pctUsd;
+    const totalUnit = Math.max(1, (bc23Count || 0) + (bc40Count || 0));
+    const pct23 = Math.round(((bc23Count || 0) / totalUnit) * 100);
+    const pct40 = Math.round(((bc40Count || 0) / totalUnit) * 100);
     container.innerHTML = `
       <div style="display:flex;flex-direction:column;gap:14px;">
         <div>
-          <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;">
-            <strong style="color:#1e40af;">BC 2.3 Import (USD)</strong>
-            <span class="tabular">$${Number(usdTotal || 0).toLocaleString('en-US')} (${usdCount} unit)</span>
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;font-size:12px;margin-bottom:4px;">
+            <strong style="color:#1e40af;">BC 2.3 Import (USD &amp; IDR)</strong>
+            <span class="tabular">$${Number(bc23Usd || 0).toLocaleString('en-US')} / Rp ${Number(bc23Idr || 0).toLocaleString('id-ID')} (${bc23Count || 0} unit)</span>
           </div>
           <div style="height:14px;background:#e2e8f0;border-radius:999px;overflow:hidden;">
-            <div style="width:${pctUsd}%;height:100%;background:#2563eb;"></div>
+            <div style="width:${pct23}%;height:100%;background:#2563eb;"></div>
           </div>
         </div>
         <div>
-          <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;">
-            <strong style="color:#0f172a;">BC 4.0 Lokal (IDR)</strong>
-            <span class="tabular">Rp ${Number(idrTotal || 0).toLocaleString('id-ID')} (${idrCount} unit)</span>
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;font-size:12px;margin-bottom:4px;">
+            <strong style="color:#0f172a;">BC 4.0 (IDR)</strong>
+            <span class="tabular">Rp ${Number(bc40Idr || 0).toLocaleString('id-ID')} (${bc40Count || 0} unit)</span>
           </div>
           <div style="height:14px;background:#e2e8f0;border-radius:999px;overflow:hidden;">
-            <div style="width:${pctIdr}%;height:100%;background:#0f172a;"></div>
+            <div style="width:${pct40}%;height:100%;background:#0f172a;"></div>
           </div>
         </div>
       </div>

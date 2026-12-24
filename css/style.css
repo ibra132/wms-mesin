@@ -616,6 +616,34 @@ input:focus, select:focus, textarea:focus {
   color: var(--navy);
 }
 .price-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
+.price-grid-split { display: grid; grid-template-columns: 1fr; gap: 12px; }
+.price-bucket {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.price-bucket-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.price-bucket-values {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+@media (min-width: 640px) {
+  .price-bucket-values-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 900px) {
+  .price-grid-split { grid-template-columns: 1.55fr 1fr; }
+}
 
 .chart-grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
 .chart-wrap { width: 100%; min-height: 220px; display: flex; flex-direction: column; justify-content: center; }

@@ -100,6 +100,17 @@ window.WMS_APP = (function () {
     return '';
   }
 
+  function machineBcType(m) {
+    const mu = String(m.mata_uang || '').toUpperCase().replace(/\s+/g, '');
+    if (mu.includes('BC4.0') || mu.includes('BC40')) return 'BC 4.0';
+    if (mu.includes('BC2.3') || mu.includes('BC23')) return 'BC 2.3';
+    const byDoc = bcKindFromValue(m.id_dokumen_bc);
+    if (byDoc) return byDoc;
+    if (Number(m.harga_usd) > 0) return 'BC 2.3';
+    if (Number(m.harga_idr) > 0) return 'BC 4.0';
+    return '';
+  }
+
   function toast(msg, type = 'info') {
     const root = document.getElementById('toast-root');
     if (!root) return;
@@ -315,7 +326,8 @@ window.WMS_APP = (function () {
 
   function renderDashboard(main) {
     let totalUnit = 0, totalAktif = 0, totalRusak = 0, totalSolo = 0;
-    let usdTotal = 0, idrTotal = 0, usdCount = 0, idrCount = 0;
+    let bc23Usd = 0, bc23Idr = 0, bc23Count = 0;
+    let bc40Idr = 0, bc40Count = 0;
     const perLok = {};
 
     state.mesin.forEach(m => {
@@ -326,8 +338,17 @@ window.WMS_APP = (function () {
       else totalAktif += q;
       perLok[m.lokator_id] = (perLok[m.lokator_id] || 0) + q;
       if (canSeePrices()) {
-        if (Number(m.harga_usd) > 0) { usdTotal += Number(m.harga_usd) * q; usdCount += q; }
-        if (Number(m.harga_idr) > 0) { idrTotal += Number(m.harga_idr) * q; idrCount += q; }
+        const bcType = machineBcType(m);
+        const hUsd = Number(m.harga_usd) || 0;
+        const hIdr = Number(m.harga_idr) || 0;
+        if (bcType === 'BC 2.3') {
+          bc23Usd += hUsd * q;
+          bc23Idr += hIdr * q;
+          bc23Count += q;
+        } else if (bcType === 'BC 4.0') {
+          bc40Idr += hIdr * q;
+          bc40Count += q;
+        }
       }
     });
 
@@ -341,16 +362,34 @@ window.WMS_APP = (function () {
           <span>${escapeHtml(I18N.t('valuasiTitle'))}</span>
           <span class="pill pill-lock">${escapeHtml(I18N.t('ownerManagerOnly'))}</span>
         </div>
-        <div class="price-grid">
-          <div class="kpi-card">
-            <span class="kpi-label">${escapeHtml(I18N.t('totalUsd'))}</span>
-            <span class="kpi-value">$${usdTotal.toLocaleString('en-US')}</span>
-            <span class="kpi-foot tabular">${usdCount} unit</span>
+        <div class="price-grid-split">
+          <div class="price-bucket">
+            <div class="price-bucket-head">
+              <span class="pill pill-bc23">BC 2.3 Import</span>
+              <span class="kpi-foot tabular">${bc23Count} unit</span>
+            </div>
+            <div class="price-bucket-values price-bucket-values-2">
+              <div>
+                <span class="kpi-label">Total Harga USD (BC 2.3)</span>
+                <div class="kpi-value" style="font-size:clamp(18px,2.4vw,24px);">$${bc23Usd.toLocaleString('en-US')}</div>
+              </div>
+              <div>
+                <span class="kpi-label">Total Harga IDR (BC 2.3)</span>
+                <div class="kpi-value" style="font-size:clamp(18px,2.4vw,24px);">Rp ${bc23Idr.toLocaleString('id-ID')}</div>
+              </div>
+            </div>
           </div>
-          <div class="kpi-card">
-            <span class="kpi-label">${escapeHtml(I18N.t('totalIdr'))}</span>
-            <span class="kpi-value">Rp ${idrTotal.toLocaleString('id-ID')}</span>
-            <span class="kpi-foot tabular">${idrCount} unit</span>
+          <div class="price-bucket">
+            <div class="price-bucket-head">
+              <span class="pill pill-bc40">BC 4.0 Lokal</span>
+              <span class="kpi-foot tabular">${bc40Count} unit</span>
+            </div>
+            <div class="price-bucket-values">
+              <div>
+                <span class="kpi-label">Total Harga IDR (BC 4.0)</span>
+                <div class="kpi-value" style="font-size:clamp(18px,2.4vw,24px);">Rp ${bc40Idr.toLocaleString('id-ID')}</div>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -462,7 +501,7 @@ window.WMS_APP = (function () {
     });
 
     if (canSeePrices()) {
-      window.WMS_CHARTS.assetCompare(document.getElementById('chart-aset'), usdCount, usdTotal, idrCount, idrTotal);
+      window.WMS_CHARTS.assetCompare(document.getElementById('chart-aset'), bc23Count, bc23Usd, bc23Idr, bc40Count, bc40Idr);
     }
 
     main.querySelectorAll('[data-go]').forEach(el => el.addEventListener('click', () => navigate(el.dataset.go)));
@@ -645,7 +684,7 @@ window.WMS_APP = (function () {
       if (state.filters.invLok && m.lokator_id !== state.filters.invLok) return false;
       if (state.filters.invStatus && m.status_kondisi !== state.filters.invStatus) return false;
       const bc = bcById(m.id_dokumen_bc);
-      const bcKind = bcKindFromValue(m.id_dokumen_bc);
+      const bcKind = machineBcType(m);
       if (state.filters.invBc && bcKind !== state.filters.invBc) return false;
       if (!q) return true;
       const hay = [m.kode_barang, m.nama_barang, m.nama_indonesia, m.sn_internal, m.sn_original, m.tipe, m.merek, m.id_dokumen_bc || '', bc ? bc.no_aju : ''].join(' ').toLowerCase();
@@ -754,7 +793,11 @@ window.WMS_APP = (function () {
                       <div>${bc ? bcPill(bc.jenis_bc) : (m.id_dokumen_bc ? `<span class="tabular" style="font-size:12px;">${escapeHtml(m.id_dokumen_bc)}</span>` : '-')}</div>
                       <div class="tabular" style="font-size:11px;color:#64748b;">${bc ? escapeHtml(bc.ata || '-') : ''}</div>
                     </td>
-                    ${showPrice ? `<td class="tabular">${formatMoneyHtml(m.harga_usd, m.harga_idr)}</td>` : ''}
+                    ${showPrice ? `<td class="tabular">${(() => {
+                      const t = machineBcType(m);
+                      const tag = t ? `<span class="pill ${t === 'BC 2.3' ? 'pill-bc23' : 'pill-bc40'}" style="margin-bottom:3px;font-size:10px;">${escapeHtml(t)}</span>` : '';
+                      return tag + formatMoneyHtml(m.harga_usd, m.harga_idr);
+                    })()}</td>` : ''}
                     <td>
                       <div class="row-actions">
                         <button type="button" class="btn btn-secondary btn-sm" data-detail="${escapeAttr(m.id_mesin)}">Detail</button>
@@ -989,6 +1032,7 @@ window.WMS_APP = (function () {
   function openMesinForm(existing) {
     const m = existing || {};
     const showPrice = canSeePrices();
+    let priceBcMode = existing ? (machineBcType(m) || 'BC 2.3') : 'BC 2.3';
     openModal(existing ? 'Edit Data Mesin' : I18N.t('tambahMesin'), `
       <form id="form-mesin">
         <div class="form-grid form-grid-2">
@@ -1023,12 +1067,18 @@ window.WMS_APP = (function () {
         </div>
         ${showPrice ? `
           <div class="price-gate-box" style="margin-top:8px;">
-            <div class="price-gate-head"><span>Input Harga (USD &amp; IDR)</span><span class="pill pill-lock">${escapeHtml(I18N.t('ownerManagerOnly'))}</span></div>
-            <div class="form-grid form-grid-2">
-              <div class="field-group" style="margin:0;"><label for="fm-usd">Harga USD (BC 2.3 Import)</label><input id="fm-usd" type="number" min="0" step="0.01" value="${escapeAttr(m.harga_usd || 0)}"></div>
-              <div class="field-group" style="margin:0;"><label for="fm-idr">Harga IDR (BC 2.3 / BC 4.0)</label><input id="fm-idr" type="number" min="0" value="${escapeAttr(m.harga_idr || 0)}"></div>
+            <div class="price-gate-head"><span>Input Harga</span><span class="pill pill-lock">${escapeHtml(I18N.t('ownerManagerOnly'))}</span></div>
+            <div class="tabs" role="tablist" style="margin-bottom:12px;">
+              <button type="button" role="tab" class="tab-btn ${priceBcMode === 'BC 2.3' ? 'active' : ''}" data-pbc="BC 2.3">BC 2.3 Import (USD &amp; IDR)</button>
+              <button type="button" role="tab" class="tab-btn ${priceBcMode === 'BC 4.0' ? 'active' : ''}" data-pbc="BC 4.0">BC 4.0 Lokal (IDR)</button>
             </div>
-            <p style="margin:8px 0 0;font-size:12px;color:#475569;">Untuk impor BC 2.3, Anda dapat mengisi harga USD dan IDR sekaligus.</p>
+            <div id="fm-price-bc23" class="form-grid form-grid-2" ${priceBcMode === 'BC 2.3' ? '' : 'hidden'}>
+              <div class="field-group" style="margin:0;"><label for="fm-usd">Harga USD (BC 2.3 Import)</label><input id="fm-usd" type="number" min="0" step="0.01" value="${escapeAttr(priceBcMode === 'BC 2.3' ? (m.harga_usd || 0) : 0)}"></div>
+              <div class="field-group" style="margin:0;"><label for="fm-idr-23">Harga IDR (BC 2.3 Import)</label><input id="fm-idr-23" type="number" min="0" value="${escapeAttr(priceBcMode === 'BC 2.3' ? (m.harga_idr || 0) : 0)}"></div>
+            </div>
+            <div id="fm-price-bc40" class="form-grid" ${priceBcMode === 'BC 4.0' ? '' : 'hidden'}>
+              <div class="field-group" style="margin:0;max-width:340px;"><label for="fm-idr-40">Harga IDR (BC 4.0 Lokal)</label><input id="fm-idr-40" type="number" min="0" value="${escapeAttr(priceBcMode === 'BC 4.0' ? (m.harga_idr || 0) : 0)}"></div>
+            </div>
           </div>` : ''}
         <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
           <button type="button" class="btn btn-secondary" id="fm-cancel">${escapeHtml(I18N.t('batal'))}</button>
@@ -1036,6 +1086,15 @@ window.WMS_APP = (function () {
         </div>
       </form>
     `);
+
+    document.querySelectorAll('[data-pbc]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        priceBcMode = btn.dataset.pbc;
+        document.querySelectorAll('[data-pbc]').forEach(b => b.classList.toggle('active', b === btn));
+        document.getElementById('fm-price-bc23').hidden = priceBcMode !== 'BC 2.3';
+        document.getElementById('fm-price-bc40').hidden = priceBcMode !== 'BC 4.0';
+      });
+    });
 
     document.getElementById('fm-cancel').addEventListener('click', closeModal);
     document.getElementById('fm-sn-int').addEventListener('input', e => {
@@ -1075,8 +1134,14 @@ window.WMS_APP = (function () {
         foto_url: fotoUrl
       };
       if (showPrice) {
-        payload.harga_usd = Number(document.getElementById('fm-usd').value) || 0;
-        payload.harga_idr = Number(document.getElementById('fm-idr').value) || 0;
+        payload.mata_uang = priceBcMode;
+        if (priceBcMode === 'BC 2.3') {
+          payload.harga_usd = Number(document.getElementById('fm-usd').value) || 0;
+          payload.harga_idr = Number(document.getElementById('fm-idr-23').value) || 0;
+        } else {
+          payload.harga_usd = 0;
+          payload.harga_idr = Number(document.getElementById('fm-idr-40').value) || 0;
+        }
       }
 
       if (state.preview) {
@@ -1675,15 +1740,26 @@ window.WMS_APP = (function () {
         </div>
         ${showPrice ? `
           <div class="price-gate-box">
-            <div class="price-gate-head"><span>Nilai Total Dokumen (USD &amp; IDR)</span><span class="pill pill-lock">${escapeHtml(I18N.t('ownerManagerOnly'))}</span></div>
-            <div class="form-grid form-grid-2">
+            <div class="price-gate-head"><span>Nilai Total Dokumen</span><span class="pill pill-lock">${escapeHtml(I18N.t('ownerManagerOnly'))}</span></div>
+            <div id="fb-price-bc23" class="form-grid form-grid-2">
               <div class="field-group" style="margin:0;"><label for="fb-usd">Total USD (BC 2.3 Import)</label><input id="fb-usd" type="number" min="0" step="0.01" value="0"></div>
-              <div class="field-group" style="margin:0;"><label for="fb-idr">Total IDR (BC 2.3 / BC 4.0)</label><input id="fb-idr" type="number" min="0" value="0"></div>
+              <div class="field-group" style="margin:0;"><label for="fb-idr-23">Total IDR (BC 2.3 Import)</label><input id="fb-idr-23" type="number" min="0" value="0"></div>
+            </div>
+            <div id="fb-price-bc40" class="form-grid" hidden>
+              <div class="field-group" style="margin:0;max-width:340px;"><label for="fb-idr-40">Total IDR (BC 4.0 Lokal)</label><input id="fb-idr-40" type="number" min="0" value="0"></div>
             </div>
           </div>` : ''}
         <div style="display:flex;justify-content:flex-end;margin-top:14px;"><button type="submit" class="btn btn-primary">${escapeHtml(I18N.t('simpan'))}</button></div>
       </form>
     `);
+    const fbJenisEl = document.getElementById('fb-jenis');
+    if (showPrice && fbJenisEl) {
+      fbJenisEl.addEventListener('change', () => {
+        const is23 = fbJenisEl.value === 'BC 2.3';
+        document.getElementById('fb-price-bc23').hidden = !is23;
+        document.getElementById('fb-price-bc40').hidden = is23;
+      });
+    }
     document.getElementById('form-bc').addEventListener('submit', async e => {
       e.preventDefault();
       const jenis = document.getElementById('fb-jenis').value;
@@ -1697,8 +1773,13 @@ window.WMS_APP = (function () {
         id_supplier: document.getElementById('fb-sup').value.trim()
       };
       if (showPrice) {
-        payload.harga_total_usd = Number(document.getElementById('fb-usd').value) || 0;
-        payload.harga_total_idr = Number(document.getElementById('fb-idr').value) || 0;
+        if (jenis === 'BC 2.3') {
+          payload.harga_total_usd = Number(document.getElementById('fb-usd').value) || 0;
+          payload.harga_total_idr = Number(document.getElementById('fb-idr-23').value) || 0;
+        } else {
+          payload.harga_total_usd = 0;
+          payload.harga_total_idr = Number(document.getElementById('fb-idr-40').value) || 0;
+        }
       }
       if (state.preview) {
         state.dokumenBc.push({ ...payload, id_dokumen_bc: 'BC-' + Date.now(), mata_uang: jenis === 'BC 2.3' ? 'USD' : 'IDR' });
