@@ -123,19 +123,26 @@ window.WMS_APP = (function () {
 
   let _lastFocus = null;
   function openModal(title, bodyHtml) {
-    _lastFocus = document.activeElement;
+    const root = document.getElementById('modal-root');
+    if (root.hidden) {
+      _lastFocus = document.activeElement;
+    }
     document.getElementById('modal-title').textContent = title;
     document.getElementById('modal-body').innerHTML = bodyHtml;
-    const root = document.getElementById('modal-root');
     root.hidden = false;
-    document.getElementById('modal-close').focus();
+    const closeBtn = document.getElementById('modal-close');
+    if (closeBtn && closeBtn.focus) closeBtn.focus({ preventScroll: true });
   }
 
   function closeModal() {
     const root = document.getElementById('modal-root');
     root.hidden = true;
     document.getElementById('modal-body').innerHTML = '';
-    if (_lastFocus && _lastFocus.focus) _lastFocus.focus();
+    const prev = _lastFocus;
+    _lastFocus = null;
+    if (prev && prev.isConnected && prev.focus) {
+      try { prev.focus({ preventScroll: true }); } catch (e) {}
+    }
   }
 
   function loadPreviewData(role) {
@@ -223,16 +230,22 @@ window.WMS_APP = (function () {
   }
 
   function renderCurrentRoutePreserveScroll() {
+    const main = document.getElementById('main-content');
     const prevY = window.scrollY || window.pageYOffset || 0;
+    const prevH = main ? main.offsetHeight : 0;
+    if (main && prevH > 0) main.style.minHeight = prevH + 'px';
     renderCurrentRoute();
+    window.scrollTo({ top: prevY, behavior: 'auto' });
     requestAnimationFrame(() => {
       window.scrollTo({ top: prevY, behavior: 'auto' });
+      if (main) main.style.minHeight = '';
     });
   }
 
   async function bootFromServer(opts) {
     const o = opts || {};
     const silent = !!o.silent;
+    const skipRender = !!o.skipRender;
     const shell = document.getElementById('app-shell');
     const isInitialHidden = shell ? shell.hidden : true;
 
@@ -261,7 +274,7 @@ window.WMS_APP = (function () {
         applyBootPayload(res.data);
         if (document.getElementById('app-shell').hidden) {
           showShell();
-        } else if (silent && !document.getElementById('modal-root').hidden) {
+        } else if (skipRender || (silent && !document.getElementById('modal-root').hidden)) {
           applyUserChrome();
         } else {
           renderCurrentRoutePreserveScroll();
@@ -1341,7 +1354,7 @@ window.WMS_APP = (function () {
         toast(res.message || 'Tersimpan.', 'success');
         closeModal();
         renderCurrentRoutePreserveScroll();
-        bootFromServer({ silent: true });
+        bootFromServer({ silent: true, skipRender: true });
       } catch (err) {
         toast('Terjadi kendala saat menyimpan: ' + ((err && err.message) || 'Coba ulangi.'), 'error');
       } finally {
