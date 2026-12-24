@@ -297,9 +297,20 @@ window.WMS_APP = (function () {
     if (!canSeePrices()) return '';
     const u = Number(usd) || 0;
     const i = Number(idr) || 0;
-    if (u > 0) return '$' + u.toLocaleString('en-US');
-    if (i > 0) return 'Rp ' + i.toLocaleString('id-ID');
-    return '-';
+    const parts = [];
+    if (u > 0) parts.push('$' + u.toLocaleString('en-US'));
+    if (i > 0) parts.push('Rp ' + i.toLocaleString('id-ID'));
+    return parts.length ? parts.join(' / ') : '-';
+  }
+
+  function formatMoneyHtml(usd, idr) {
+    if (!canSeePrices()) return '';
+    const u = Number(usd) || 0;
+    const i = Number(idr) || 0;
+    if (u > 0 && i > 0) {
+      return `<div><strong>$${u.toLocaleString('en-US')}</strong></div><div style="font-size:11px;color:#475569;">Rp ${i.toLocaleString('id-ID')}</div>`;
+    }
+    return `<strong>${escapeHtml(formatMoney(u, i))}</strong>`;
   }
 
   function renderDashboard(main) {
@@ -743,12 +754,13 @@ window.WMS_APP = (function () {
                       <div>${bc ? bcPill(bc.jenis_bc) : (m.id_dokumen_bc ? `<span class="tabular" style="font-size:12px;">${escapeHtml(m.id_dokumen_bc)}</span>` : '-')}</div>
                       <div class="tabular" style="font-size:11px;color:#64748b;">${bc ? escapeHtml(bc.ata || '-') : ''}</div>
                     </td>
-                    ${showPrice ? `<td class="tabular"><strong>${escapeHtml(formatMoney(m.harga_usd, m.harga_idr))}</strong></td>` : ''}
+                    ${showPrice ? `<td class="tabular">${formatMoneyHtml(m.harga_usd, m.harga_idr)}</td>` : ''}
                     <td>
                       <div class="row-actions">
                         <button type="button" class="btn btn-secondary btn-sm" data-detail="${escapeAttr(m.id_mesin)}">Detail</button>
                         <button type="button" class="btn btn-secondary btn-sm" data-bar-m="${escapeAttr(m.id_mesin)}">Barcode</button>
                         <button type="button" class="btn btn-secondary btn-sm" data-print-m="${escapeAttr(m.id_mesin)}">QR</button>
+                        ${showPrice ? `<button type="button" class="btn btn-danger-outline btn-sm" data-del-m="${escapeAttr(m.id_mesin)}">Hapus</button>` : ''}
                       </div>
                     </td>
                   </tr>`;
@@ -775,6 +787,7 @@ window.WMS_APP = (function () {
                   <button type="button" class="btn btn-secondary btn-sm" data-detail="${escapeAttr(m.id_mesin)}">Detail</button>
                   <button type="button" class="btn btn-secondary btn-sm" data-bar-m="${escapeAttr(m.id_mesin)}">Barcode</button>
                   <button type="button" class="btn btn-secondary btn-sm" data-print-m="${escapeAttr(m.id_mesin)}">QR</button>
+                  ${showPrice ? `<button type="button" class="btn btn-danger-outline btn-sm" data-del-m="${escapeAttr(m.id_mesin)}">Hapus</button>` : ''}
                 </div>
               </div>
             </div>
@@ -819,6 +832,55 @@ window.WMS_APP = (function () {
       const m = state.mesin.find(x => x.id_mesin === btn.dataset.printM);
       if (m) printMesinLabel(m);
     }));
+    main.querySelectorAll('[data-del-m]').forEach(btn => btn.addEventListener('click', () => {
+      const m = state.mesin.find(x => x.id_mesin === btn.dataset.delM);
+      if (m) confirmDeleteMesin(m);
+    }));
+  }
+
+  function confirmDeleteMesin(m) {
+    if (!canSeePrices()) {
+      toast('Hanya Owner atau Manajer yang dapat menghapus data mesin.', 'warning');
+      return;
+    }
+    openModal('Konfirmasi Hapus Data Mesin', `
+      <div>
+        <div class="notice-banner notice-error">
+          <span>Data mesin berikut akan dihapus permanen dari database. Tindakan ini khusus Owner dan Manajer.</span>
+        </div>
+        <div class="card" style="background:#f8fafc;margin-bottom:14px;">
+          <div><strong>${escapeHtml(m.kode_barang)}</strong> : ${escapeHtml(m.nama_indonesia || m.nama_barang)}</div>
+          <div class="tabular" style="font-size:12px;color:#475569;margin-top:4px;">
+            SN Internal: ${escapeHtml(m.sn_internal || '-')} | Lokator: ${escapeHtml(lokLabel(m.lokator_id))} | QTY: ${escapeHtml(m.qty)}
+          </div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button type="button" class="btn btn-secondary" id="del-m-cancel">${escapeHtml(I18N.t('batal'))}</button>
+          <button type="button" class="btn btn-danger" id="del-m-confirm">Hapus Permanen</button>
+        </div>
+      </div>
+    `);
+    document.getElementById('del-m-cancel').addEventListener('click', closeModal);
+    document.getElementById('del-m-confirm').addEventListener('click', async e => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      if (state.preview) {
+        state.mesin = state.mesin.filter(x => x.id_mesin !== m.id_mesin);
+        toast('Data mesin dihapus (pratinjau).', 'success');
+        closeModal();
+        renderCurrentRoute();
+        return;
+      }
+      const res = await API.call('deleteMesin', { id_mesin: m.id_mesin });
+      btn.disabled = false;
+      if (!res.success) {
+        toast(res.message || 'Gagal menghapus data mesin.', 'error');
+        return;
+      }
+      toast(res.message || 'Data mesin berhasil dihapus.', 'success');
+      closeModal();
+      await bootFromServer();
+    });
   }
 
   function printSnBarcode(m) {
@@ -892,6 +954,7 @@ window.WMS_APP = (function () {
             <button type="button" class="btn btn-secondary btn-sm" id="mdl-edit-m">Edit Data</button>
             <button type="button" class="btn btn-secondary btn-sm" id="mdl-dl-bar">${escapeHtml(I18N.t('unduhPng'))} Barcode</button>
             <button type="button" class="btn btn-primary btn-sm" id="mdl-print-m">${escapeHtml(I18N.t('cetakLabelQr'))}</button>
+            ${canSeePrices() ? `<button type="button" class="btn btn-danger-outline btn-sm" id="mdl-del-m">Hapus</button>` : ''}
           </div>
         </div>
         <div>
@@ -919,6 +982,8 @@ window.WMS_APP = (function () {
     });
     const printBarBtn = document.getElementById('mdl-print-bar');
     if (printBarBtn) printBarBtn.addEventListener('click', () => printSnBarcode(m));
+    const delBtn = document.getElementById('mdl-del-m');
+    if (delBtn) delBtn.addEventListener('click', () => confirmDeleteMesin(m));
   }
 
   function openMesinForm(existing) {
@@ -958,11 +1023,12 @@ window.WMS_APP = (function () {
         </div>
         ${showPrice ? `
           <div class="price-gate-box" style="margin-top:8px;">
-            <div class="price-gate-head"><span>Input Harga</span><span class="pill pill-lock">${escapeHtml(I18N.t('ownerManagerOnly'))}</span></div>
+            <div class="price-gate-head"><span>Input Harga (USD &amp; IDR)</span><span class="pill pill-lock">${escapeHtml(I18N.t('ownerManagerOnly'))}</span></div>
             <div class="form-grid form-grid-2">
-              <div class="field-group" style="margin:0;"><label for="fm-usd">Harga USD (BC 2.3)</label><input id="fm-usd" type="number" min="0" step="0.01" value="${escapeAttr(m.harga_usd || 0)}"></div>
-              <div class="field-group" style="margin:0;"><label for="fm-idr">Harga IDR (BC 4.0)</label><input id="fm-idr" type="number" min="0" value="${escapeAttr(m.harga_idr || 0)}"></div>
+              <div class="field-group" style="margin:0;"><label for="fm-usd">Harga USD (BC 2.3 Import)</label><input id="fm-usd" type="number" min="0" step="0.01" value="${escapeAttr(m.harga_usd || 0)}"></div>
+              <div class="field-group" style="margin:0;"><label for="fm-idr">Harga IDR (BC 2.3 / BC 4.0)</label><input id="fm-idr" type="number" min="0" value="${escapeAttr(m.harga_idr || 0)}"></div>
             </div>
+            <p style="margin:8px 0 0;font-size:12px;color:#475569;">Untuk impor BC 2.3, Anda dapat mengisi harga USD dan IDR sekaligus.</p>
           </div>` : ''}
         <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
           <button type="button" class="btn btn-secondary" id="fm-cancel">${escapeHtml(I18N.t('batal'))}</button>
@@ -1609,10 +1675,10 @@ window.WMS_APP = (function () {
         </div>
         ${showPrice ? `
           <div class="price-gate-box">
-            <div class="price-gate-head"><span>Nilai Total Dokumen</span><span class="pill pill-lock">${escapeHtml(I18N.t('ownerManagerOnly'))}</span></div>
+            <div class="price-gate-head"><span>Nilai Total Dokumen (USD &amp; IDR)</span><span class="pill pill-lock">${escapeHtml(I18N.t('ownerManagerOnly'))}</span></div>
             <div class="form-grid form-grid-2">
-              <div class="field-group" style="margin:0;"><label for="fb-usd">Total USD (BC 2.3)</label><input id="fb-usd" type="number" min="0" step="0.01" value="0"></div>
-              <div class="field-group" style="margin:0;"><label for="fb-idr">Total IDR (BC 4.0)</label><input id="fb-idr" type="number" min="0" value="0"></div>
+              <div class="field-group" style="margin:0;"><label for="fb-usd">Total USD (BC 2.3 Import)</label><input id="fb-usd" type="number" min="0" step="0.01" value="0"></div>
+              <div class="field-group" style="margin:0;"><label for="fb-idr">Total IDR (BC 2.3 / BC 4.0)</label><input id="fb-idr" type="number" min="0" value="0"></div>
             </div>
           </div>` : ''}
         <div style="display:flex;justify-content:flex-end;margin-top:14px;"><button type="submit" class="btn btn-primary">${escapeHtml(I18N.t('simpan'))}</button></div>
@@ -1631,8 +1697,8 @@ window.WMS_APP = (function () {
         id_supplier: document.getElementById('fb-sup').value.trim()
       };
       if (showPrice) {
-        payload.harga_total_usd = jenis === 'BC 2.3' ? Number(document.getElementById('fb-usd').value) || 0 : 0;
-        payload.harga_total_idr = jenis === 'BC 4.0' ? Number(document.getElementById('fb-idr').value) || 0 : 0;
+        payload.harga_total_usd = Number(document.getElementById('fb-usd').value) || 0;
+        payload.harga_total_idr = Number(document.getElementById('fb-idr').value) || 0;
       }
       if (state.preview) {
         state.dokumenBc.push({ ...payload, id_dokumen_bc: 'BC-' + Date.now(), mata_uang: jenis === 'BC 2.3' ? 'USD' : 'IDR' });
