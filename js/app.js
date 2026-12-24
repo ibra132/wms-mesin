@@ -846,6 +846,7 @@ window.WMS_APP = (function () {
                     <td>
                       <div class="row-actions">
                         <button type="button" class="btn btn-secondary btn-sm" data-detail="${escapeAttr(m.id_mesin)}">Detail</button>
+                        <button type="button" class="btn btn-secondary btn-sm" data-dup-m="${escapeAttr(m.id_mesin)}">Duplikat</button>
                         <button type="button" class="btn btn-secondary btn-sm" data-bar-m="${escapeAttr(m.id_mesin)}">Barcode</button>
                         <button type="button" class="btn btn-secondary btn-sm" data-print-m="${escapeAttr(m.id_mesin)}">QR</button>
                         ${showPrice ? `<button type="button" class="btn btn-danger-outline btn-sm" data-del-m="${escapeAttr(m.id_mesin)}">Hapus</button>` : ''}
@@ -873,6 +874,7 @@ window.WMS_APP = (function () {
                 <span class="tabular" style="font-size:12px;">QTY: <strong>${m.qty}</strong></span>
                 <div class="row-actions">
                   <button type="button" class="btn btn-secondary btn-sm" data-detail="${escapeAttr(m.id_mesin)}">Detail</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-dup-m="${escapeAttr(m.id_mesin)}">Duplikat</button>
                   <button type="button" class="btn btn-secondary btn-sm" data-bar-m="${escapeAttr(m.id_mesin)}">Barcode</button>
                   <button type="button" class="btn btn-secondary btn-sm" data-print-m="${escapeAttr(m.id_mesin)}">QR</button>
                   ${showPrice ? `<button type="button" class="btn btn-danger-outline btn-sm" data-del-m="${escapeAttr(m.id_mesin)}">Hapus</button>` : ''}
@@ -911,6 +913,10 @@ window.WMS_APP = (function () {
     main.querySelectorAll('[data-detail]').forEach(btn => btn.addEventListener('click', () => {
       const m = state.mesin.find(x => x.id_mesin === btn.dataset.detail);
       if (m) openMesinDetail(m);
+    }));
+    main.querySelectorAll('[data-dup-m]').forEach(btn => btn.addEventListener('click', () => {
+      const m = state.mesin.find(x => x.id_mesin === btn.dataset.dupM);
+      if (m) openMesinForm(m, { isDuplicate: true });
     }));
     main.querySelectorAll('[data-bar-m]').forEach(btn => btn.addEventListener('click', () => {
       const m = state.mesin.find(x => x.id_mesin === btn.dataset.barM);
@@ -1040,6 +1046,7 @@ window.WMS_APP = (function () {
             </div>`}
           <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;">
             <button type="button" class="btn btn-secondary btn-sm" id="mdl-edit-m">Edit Data</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="mdl-dup-m">Duplikat</button>
             <button type="button" class="btn btn-secondary btn-sm" id="mdl-dl-bar">${escapeHtml(I18N.t('unduhPng'))} Barcode</button>
             <button type="button" class="btn btn-primary btn-sm" id="mdl-print-m">${escapeHtml(I18N.t('cetakLabelQr'))}</button>
             ${canSeePrices() ? `<button type="button" class="btn btn-danger-outline btn-sm" id="mdl-del-m">Hapus</button>` : ''}
@@ -1063,6 +1070,7 @@ window.WMS_APP = (function () {
       </div>
     `);
     document.getElementById('mdl-edit-m').addEventListener('click', () => openMesinForm(m));
+    document.getElementById('mdl-dup-m').addEventListener('click', () => openMesinForm(m, { isDuplicate: true }));
     document.getElementById('mdl-print-m').addEventListener('click', () => printMesinLabel(m));
     document.getElementById('mdl-dl-bar').addEventListener('click', () => {
       if (!m.sn_internal) { toast('SN Internal masih kosong.', 'warning'); return; }
@@ -1074,12 +1082,53 @@ window.WMS_APP = (function () {
     if (delBtn) delBtn.addEventListener('click', () => confirmDeleteMesin(m));
   }
 
-  function openMesinForm(existing) {
-    const m = existing || {};
+  function suggestNextSnInternal(rawSn) {
+    const sn = String(rawSn || '').trim().toUpperCase();
+    if (!sn) return '';
+    const used = new Set(state.mesin.map(x => String(x.sn_internal || '').trim().toUpperCase()).filter(Boolean));
+    const match = sn.match(/^(.*?-)(\d+)$/);
+    if (match) {
+      const prefix = match[1];
+      const padLen = match[2].length;
+      let num = Number(match[2]) + 1;
+      let candidate = prefix + String(num).padStart(padLen, '0');
+      while (used.has(candidate)) {
+        num++;
+        candidate = prefix + String(num).padStart(padLen, '0');
+      }
+      return candidate;
+    }
+    let idx = 2;
+    let candidate = `${sn}-${idx}`;
+    while (used.has(candidate)) {
+      idx++;
+      candidate = `${sn}-${idx}`;
+    }
+    return candidate;
+  }
+
+  function openMesinForm(existing, opts) {
+    const isDuplicate = !!(opts && opts.isDuplicate && existing);
+    const isEdit = !!existing && !isDuplicate;
+    const m = existing ? { ...existing } : {};
+    if (isDuplicate) {
+      m.id_mesin = '';
+      m.sn_internal = suggestNextSnInternal(existing.sn_internal);
+      if (existing.sn_original && String(existing.sn_original).trim().toUpperCase() === String(existing.sn_internal || '').trim().toUpperCase()) {
+        m.sn_original = m.sn_internal;
+      }
+      if (!m.qty || Number(m.qty) < 1) m.qty = 1;
+    }
     const showPrice = canSeePrices();
-    let priceBcMode = existing ? (machineBcType(m) || 'BC 2.3') : 'BC 2.3';
-    openModal(existing ? 'Edit Data Mesin' : I18N.t('tambahMesin'), `
+    let priceBcMode = existing ? (machineBcType(existing) || 'BC 2.3') : 'BC 2.3';
+    const modalTitle = isDuplicate ? 'Duplikat Data Mesin' : (isEdit ? 'Edit Data Mesin' : I18N.t('tambahMesin'));
+    const submitLabel = isDuplicate ? 'Simpan Duplikat' : I18N.t('simpan');
+    openModal(modalTitle, `
       <form id="form-mesin">
+        ${isDuplicate ? `
+          <div class="notice-banner notice-info">
+            <span>Menyalin dari <strong>${escapeHtml(existing.kode_barang)}</strong> (${escapeHtml(existing.sn_internal || '-')}). SN Internal otomatis disarankan baru; silakan sesuaikan sebelum menyimpan.</span>
+          </div>` : ''}
         <div class="form-grid form-grid-2">
           <div class="field-group"><label for="fm-kode">${escapeHtml(I18N.t('kodeBarang'))} *</label><input id="fm-kode" type="text" required value="${escapeAttr(m.kode_barang || '')}"></div>
           <div class="field-group"><label for="fm-nama">${escapeHtml(I18N.t('namaBarang'))} *</label><input id="fm-nama" type="text" required value="${escapeAttr(m.nama_barang || '')}"></div>
@@ -1100,7 +1149,7 @@ window.WMS_APP = (function () {
             <label for="fm-lok">${escapeHtml(I18N.t('lokator'))}</label>
             <select id="fm-lok">${state.lokator.map(l => `<option value="${escapeAttr(l.lokator_id)}" ${m.lokator_id === l.lokator_id ? 'selected' : ''}>${escapeHtml(I18N.lokatorName(l))}</option>`).join('')}</select>
           </div>
-          <div class="field-group"><label for="fm-qty">${escapeHtml(I18N.t('qty'))}</label><input id="fm-qty" type="number" min="0" value="${escapeAttr(m.qty !== undefined ? m.qty : 1)}" ${existing ? 'disabled' : ''}></div>
+          <div class="field-group"><label for="fm-qty">${escapeHtml(I18N.t('qty'))}</label><input id="fm-qty" type="number" min="0" value="${escapeAttr(m.qty !== undefined ? m.qty : 1)}" ${isEdit ? 'disabled' : ''}></div>
           <div class="field-group">
             <label for="fm-bc">${escapeHtml(I18N.t('dokBc'))}</label>
             <input id="fm-bc" type="text" value="${escapeAttr(m.id_dokumen_bc || '')}">
@@ -1128,7 +1177,7 @@ window.WMS_APP = (function () {
           </div>` : ''}
         <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
           <button type="button" class="btn btn-secondary" id="fm-cancel">${escapeHtml(I18N.t('batal'))}</button>
-          <button type="submit" class="btn btn-primary">${escapeHtml(I18N.t('simpan'))}</button>
+          <button type="submit" class="btn btn-primary">${escapeHtml(submitLabel)}</button>
         </div>
       </form>
     `);
@@ -1165,7 +1214,7 @@ window.WMS_APP = (function () {
         }
       }
       const payload = {
-        id_mesin: m.id_mesin || '',
+        id_mesin: isEdit ? (m.id_mesin || '') : '',
         kode_barang: document.getElementById('fm-kode').value.trim().toUpperCase(),
         nama_barang: document.getElementById('fm-nama').value.trim(),
         nama_indonesia: document.getElementById('fm-nama-id').value.trim(),
@@ -1179,6 +1228,10 @@ window.WMS_APP = (function () {
         id_dokumen_bc: document.getElementById('fm-bc').value.trim(),
         foto_url: fotoUrl
       };
+      if (isDuplicate && payload.sn_internal && state.mesin.some(x => String(x.sn_internal || '').trim().toUpperCase() === payload.sn_internal)) {
+        toast('SN Internal sudah digunakan oleh mesin lain. Ubah agar unik.', 'error');
+        return;
+      }
       if (showPrice) {
         payload.mata_uang = priceBcMode;
         if (priceBcMode === 'BC 2.3') {
@@ -1202,7 +1255,7 @@ window.WMS_APP = (function () {
       }
 
       if (state.preview) {
-        if (existing) {
+        if (isEdit) {
           Object.assign(existing, payload);
         } else {
           state.mesin.unshift({ ...payload, id_mesin: 'MSN-' + Date.now(), status_kondisi: payload.lokator_id === 'LOK-RSK' ? 'Rusak' : payload.lokator_id === 'LOK-SLO' ? 'Di Solo' : 'Aktif' });

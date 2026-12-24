@@ -767,7 +767,7 @@ tbody tr:hover { background: #f8fafc; }
   flex-shrink: 0;
 }
 
-.row-actions { display: flex; gap: 4px; }
+.row-actions { display: flex; flex-wrap: wrap; gap: 4px; }
 
 /* Mobile inventory cards */
 .mobile-cards { display: flex; flex-direction: column; gap: 10px; }
