@@ -1329,23 +1329,13 @@ window.WMS_APP = (function () {
 
       try {
         const fileInp = document.getElementById('fm-foto');
-        if (fileInp && fileInp.files && fileInp.files[0]) {
-          setSaving(true, 'Mengompres foto...');
-          const compressed = await compressImage(fileInp.files[0]);
-          if (state.preview) {
-            payload.foto_url = compressed;
-          } else {
-            setSaving(true, 'Mengunggah foto...');
-            const up = await API.call('uploadFoto', { base64: compressed, kategori: 'Foto_Mesin', filename: fileInp.files[0].name });
-            if (!up.success) {
-              toast(up.message || 'Gagal mengunggah foto. Coba ulangi.', 'error');
-              return;
-            }
-            payload.foto_url = up.data.url;
-          }
-        }
+        const photoFile = (fileInp && fileInp.files && fileInp.files[0]) ? fileInp.files[0] : null;
 
         if (state.preview) {
+          if (photoFile) {
+            setSaving(true, 'Mengompres foto...');
+            payload.foto_url = await compressImage(photoFile);
+          }
           if (isEdit) {
             Object.assign(existing, payload);
           } else {
@@ -1357,34 +1347,74 @@ window.WMS_APP = (function () {
           return;
         }
 
-        setSaving(true, 'Menyimpan...');
-        const res = await API.call('saveMesin', payload);
-        if (!res.success) {
-          toast(res.message || 'Gagal menyimpan data mesin.', 'error');
-          return;
-        }
+        // Optimistic UI: tutup modal & perbarui tampilan seketika (0ms delay), sinkronkan ke server di latar belakang.
+        const tempId = isEdit ? payload.id_mesin : ('TMP-' + Date.now());
+        const prevIdx = isEdit ? state.mesin.findIndex(x => x.id_mesin === tempId) : -1;
+        const prevRow = prevIdx >= 0 ? { ...state.mesin[prevIdx] } : null;
 
-        const savedId = (res.data && res.data.id_mesin) || payload.id_mesin || ('MSN-' + Date.now());
-        const savedRow = {
+        const optimisticRow = {
           ...(isEdit ? existing : {}),
           ...payload,
-          id_mesin: savedId,
+          id_mesin: tempId,
           nama_indonesia: payload.nama_indonesia || payload.nama_barang,
           qr_value: 'WMS:' + payload.kode_barang + ':' + payload.sn_internal,
           updated_at: new Date().toISOString(),
           updated_by: (state.user && state.user.username) || ''
         };
+
         if (isEdit) {
-          const idx = state.mesin.findIndex(x => x.id_mesin === savedId);
-          if (idx >= 0) state.mesin[idx] = savedRow;
+          if (prevIdx >= 0) state.mesin[prevIdx] = optimisticRow;
         } else {
-          state.mesin.unshift(savedRow);
+          state.mesin.unshift(optimisticRow);
         }
-        persistSwrState();
-        toast(res.message || 'Tersimpan.', 'success');
+
+        if (!photoFile) persistSwrState();
         closeModal();
         renderCurrentRoutePreserveScroll();
-        bootFromServer({ silent: true, skipRender: true });
+        toast(photoFile ? 'Mengunggah foto & menyimpan...' : 'Menyimpan ke server...', 'info');
+
+        (async () => {
+          try {
+            if (photoFile) {
+              const compressed = await compressImage(photoFile);
+              const up = await API.call('uploadFoto', { base64: compressed, kategori: 'Foto_Mesin', filename: photoFile.name });
+              if (!up.success) {
+                throw new Error(up.message || 'Gagal mengunggah foto.');
+              }
+              payload.foto_url = up.data.url;
+            }
+            const res = await API.call('saveMesin', payload);
+            if (!res.success) {
+              throw new Error(res.message || 'Gagal menyimpan data mesin.');
+            }
+            const realId = (res.data && res.data.id_mesin) || tempId;
+            const curIdx = state.mesin.findIndex(x => x.id_mesin === tempId);
+            if (curIdx >= 0) {
+              state.mesin[curIdx] = {
+                ...state.mesin[curIdx],
+                id_mesin: realId,
+                foto_url: payload.foto_url
+              };
+            }
+            persistSwrState();
+            if (photoFile && document.getElementById('modal-root').hidden) {
+              renderCurrentRoutePreserveScroll();
+            }
+            toast(res.message || 'Data mesin tersimpan.', 'success');
+          } catch (bgErr) {
+            const curIdx = state.mesin.findIndex(x => x.id_mesin === tempId);
+            if (isEdit && prevRow) {
+              if (curIdx >= 0) state.mesin[curIdx] = prevRow;
+            } else if (curIdx >= 0) {
+              state.mesin.splice(curIdx, 1);
+            }
+            persistSwrState();
+            if (document.getElementById('modal-root').hidden) {
+              renderCurrentRoutePreserveScroll();
+            }
+            toast('Gagal menyimpan: ' + ((bgErr && bgErr.message) || 'Periksa koneksi internet.'), 'error');
+          }
+        })();
       } catch (err) {
         toast('Terjadi kendala saat menyimpan: ' + ((err && err.message) || 'Coba ulangi.'), 'error');
       } finally {
