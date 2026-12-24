@@ -48,7 +48,11 @@ window.WMS_APP = (function () {
       reportTab: 'Pemasukan',
       adminTab: 'users',
       scanMode: 'Cek Stok',
-      barcodeCat: ''
+      barcodeCat: '',
+      barcodeTab: 'lokator',
+      barcodeSnQ: '',
+      barcodeGenSn: '',
+      barcodeGenLabel: ''
     },
     importBuffer: { target: 'MASTER_MESIN', rows: [], errors: 0 },
     scanStream: null
@@ -615,12 +619,16 @@ window.WMS_APP = (function () {
   function renderInventori(main) {
     const list = filteredMesin();
     const showPrice = canSeePrices();
+    const lokCounts = {};
+    state.mesin.forEach(m => {
+      lokCounts[m.lokator_id] = (lokCounts[m.lokator_id] || 0) + 1;
+    });
 
     main.innerHTML = `
       <div class="page-header">
         <div>
           <h1 class="page-title">${escapeHtml(I18N.t('navInventori'))}</h1>
-          <p class="page-desc">Daftar mesin di 16 lokator produksi, Rusak, dan Solo.</p>
+          <p class="page-desc">Daftar mesin di ${state.lokator.filter(l => l.kategori === 'Produksi' || l.kategori === 'Gudang').length} lokator produksi/gudang, Rusak, dan Solo.</p>
         </div>
         <div class="page-actions">
           <button type="button" class="btn btn-secondary" id="btn-inv-csv">${escapeHtml(I18N.t('exportCsv'))}</button>
@@ -629,10 +637,20 @@ window.WMS_APP = (function () {
       </div>
 
       <section class="card">
-        <div class="form-grid form-grid-3">
+        <div class="form-grid form-grid-4">
           <div class="field-group" style="margin:0;">
             <label for="inv-q">${escapeHtml(I18N.t('cari'))}</label>
             <input id="inv-q" type="search" value="${escapeAttr(state.filters.invQ)}" placeholder="Kode, nama, SN, No. Aju...">
+          </div>
+          <div class="field-group" style="margin:0;">
+            <label for="inv-lok">${escapeHtml(I18N.t('lokator'))}</label>
+            <select id="inv-lok">
+              <option value="">${escapeHtml(I18N.t('allLocators'))} (${state.mesin.length})</option>
+              ${state.lokator.map(l => {
+                const inactive = String(l.aktif).toUpperCase() === 'FALSE' ? ' [Nonaktif]' : '';
+                return `<option value="${escapeAttr(l.lokator_id)}" ${state.filters.invLok === l.lokator_id ? 'selected' : ''}>${escapeHtml(I18N.lokatorName(l))} (${lokCounts[l.lokator_id] || 0})${inactive}</option>`;
+              }).join('')}
+            </select>
           </div>
           <div class="field-group" style="margin:0;">
             <label for="inv-status">${escapeHtml(I18N.t('status'))}</label>
@@ -652,15 +670,11 @@ window.WMS_APP = (function () {
             </select>
           </div>
         </div>
-        <div style="display:flex;justify-content:flex-end;margin-top:10px;">
+        <div class="filter-footer">
+          <span class="filter-count tabular">Menampilkan ${list.length} dari ${state.mesin.length} data mesin</span>
           <button type="button" class="btn btn-ghost btn-sm" id="btn-inv-reset">${escapeHtml(I18N.t('resetFilter'))}</button>
         </div>
       </section>
-
-      <div class="chip-row" role="group" aria-label="Filter cepat lokator">
-        <button type="button" class="chip ${!state.filters.invLok ? 'active' : ''}" data-lok="">Semua (${state.mesin.length})</button>
-        ${state.lokator.map(l => `<button type="button" class="chip ${state.filters.invLok === l.lokator_id ? 'active' : ''}" data-lok="${escapeAttr(l.lokator_id)}">${escapeHtml(I18N.lokatorName(l))}</button>`).join('')}
-      </div>
 
       ${list.length ? `
         <div class="desktop-only-table table-wrap">
@@ -691,7 +705,10 @@ window.WMS_APP = (function () {
                     <td>${img}</td>
                     <td class="tabular"><strong style="color:#2563eb;">${escapeHtml(m.kode_barang)}</strong></td>
                     <td><div><strong>${escapeHtml(m.nama_indonesia || m.nama_barang)}</strong></div><div style="font-size:11px;color:#64748b;">${escapeHtml(m.nama_barang)}</div></td>
-                    <td class="tabular"><div>${escapeHtml(m.sn_internal)}</div><div style="font-size:11px;color:#64748b;">${escapeHtml(m.sn_original || '-')}</div></td>
+                    <td class="tabular">
+                      <div><strong>${escapeHtml(m.sn_internal || '-')}</strong></div>
+                      <div style="font-size:11px;color:#64748b;">${escapeHtml(m.sn_original || '-')}</div>
+                    </td>
                     <td><div>${escapeHtml(m.tipe || '-')}</div><div style="font-size:11px;color:#64748b;">${escapeHtml(m.merek || '-')}</div></td>
                     <td>${escapeHtml(lokLabel(m.lokator_id))}</td>
                     <td class="tabular"><strong>${escapeHtml(m.qty)}</strong> ${escapeHtml(m.satuan || '')}</td>
@@ -701,6 +718,7 @@ window.WMS_APP = (function () {
                     <td>
                       <div class="row-actions">
                         <button type="button" class="btn btn-secondary btn-sm" data-detail="${escapeAttr(m.id_mesin)}">Detail</button>
+                        <button type="button" class="btn btn-secondary btn-sm" data-bar-m="${escapeAttr(m.id_mesin)}">Barcode</button>
                         <button type="button" class="btn btn-secondary btn-sm" data-print-m="${escapeAttr(m.id_mesin)}">QR</button>
                       </div>
                     </td>
@@ -717,7 +735,7 @@ window.WMS_APP = (function () {
                 ${m.foto_url ? `<img class="thumb" src="${escapeAttr(m.foto_url)}" alt="${escapeAttr(m.nama_indonesia)}" loading="lazy" width="44" height="44">` : `<span class="thumb" aria-hidden="true">QR</span>`}
                 <div class="m-card-info">
                   <div class="m-card-title">${escapeHtml(m.kode_barang)} · ${escapeHtml(m.nama_indonesia || m.nama_barang)}</div>
-                  <div class="m-card-sub">SN: ${escapeHtml(m.sn_internal)} · ${escapeHtml(lokLabel(m.lokator_id))}</div>
+                  <div class="m-card-sub">SN: ${escapeHtml(m.sn_internal || '-')} · ${escapeHtml(lokLabel(m.lokator_id))}</div>
                   ${showPrice ? `<div class="m-card-sub"><strong>${escapeHtml(formatMoney(m.harga_usd, m.harga_idr))}</strong></div>` : ''}
                 </div>
                 ${statusPill(m.status_kondisi)}
@@ -726,6 +744,7 @@ window.WMS_APP = (function () {
                 <span class="tabular" style="font-size:12px;">QTY: <strong>${m.qty}</strong></span>
                 <div class="row-actions">
                   <button type="button" class="btn btn-secondary btn-sm" data-detail="${escapeAttr(m.id_mesin)}">Detail</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-bar-m="${escapeAttr(m.id_mesin)}">Barcode</button>
                   <button type="button" class="btn btn-secondary btn-sm" data-print-m="${escapeAttr(m.id_mesin)}">QR</button>
                 </div>
               </div>
@@ -747,13 +766,13 @@ window.WMS_APP = (function () {
       const inp = document.getElementById('inv-q');
       if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
     });
+    document.getElementById('inv-lok').addEventListener('change', e => { state.filters.invLok = e.target.value; renderInventori(main); });
     document.getElementById('inv-status').addEventListener('change', e => { state.filters.invStatus = e.target.value; renderInventori(main); });
     document.getElementById('inv-bc').addEventListener('change', e => { state.filters.invBc = e.target.value; renderInventori(main); });
     document.getElementById('btn-inv-reset').addEventListener('click', () => {
       state.filters.invQ = ''; state.filters.invLok = ''; state.filters.invStatus = ''; state.filters.invBc = '';
       renderInventori(main);
     });
-    main.querySelectorAll('[data-lok]').forEach(btn => btn.addEventListener('click', () => { state.filters.invLok = btn.dataset.lok; renderInventori(main); }));
     document.getElementById('btn-add-mesin').addEventListener('click', () => openMesinForm());
     const emptyAdd = document.getElementById('btn-empty-add');
     if (emptyAdd) emptyAdd.addEventListener('click', () => openMesinForm());
@@ -763,10 +782,34 @@ window.WMS_APP = (function () {
       const m = state.mesin.find(x => x.id_mesin === btn.dataset.detail);
       if (m) openMesinDetail(m);
     }));
+    main.querySelectorAll('[data-bar-m]').forEach(btn => btn.addEventListener('click', () => {
+      const m = state.mesin.find(x => x.id_mesin === btn.dataset.barM);
+      if (m) printSnBarcode(m);
+    }));
     main.querySelectorAll('[data-print-m]').forEach(btn => btn.addEventListener('click', () => {
       const m = state.mesin.find(x => x.id_mesin === btn.dataset.printM);
       if (m) printMesinLabel(m);
     }));
+  }
+
+  function printSnBarcode(m) {
+    const sn = String(m.sn_internal || m.kode_barang || '').trim();
+    if (!sn) {
+      toast('SN Internal masih kosong. Isi terlebih dahulu pada menu Edit Data.', 'warning');
+      return;
+    }
+    window.StrukUI.pratinjau({
+      kodeTemplate: 'SN_BARCODE',
+      judul: 'Barcode Barang (SN Internal): ' + sn,
+      data: {
+        KODE_BARANG: m.kode_barang || '-',
+        NAMA_INDONESIA: m.nama_indonesia || m.nama_barang || '-',
+        SN_INTERNAL: sn,
+        LOKATOR_NAMA: lokLabel(m.lokator_id),
+        BARCODE_VALUE: sn,
+        QR_VALUE: m.qr_value || ('WMS:' + (m.kode_barang || '') + ':' + sn)
+      }
+    });
   }
 
   function printMesinLabel(m) {
@@ -818,10 +861,18 @@ window.WMS_APP = (function () {
             </div>`}
           <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;">
             <button type="button" class="btn btn-secondary btn-sm" id="mdl-edit-m">Edit Data</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="mdl-dl-bar">${escapeHtml(I18N.t('unduhPng'))} Barcode</button>
             <button type="button" class="btn btn-primary btn-sm" id="mdl-print-m">${escapeHtml(I18N.t('cetakLabelQr'))}</button>
           </div>
         </div>
         <div>
+          <h3 style="margin:0 0 8px;font-size:14px;">Barcode Barang (SN Internal)</h3>
+          <div class="sn-barcode-preview" style="margin-bottom:14px;">
+            ${m.sn_internal
+              ? window.StrukEngine.code128Svg(m.sn_internal, 52, { showText: true, barWidth: 2 })
+              : `<span style="font-size:12px;color:#64748b;">SN Internal belum diisi.</span>`}
+            ${m.sn_internal ? `<button type="button" class="btn btn-secondary btn-xs" id="mdl-print-bar">${escapeHtml(I18N.t('cetakBarcode'))}</button>` : ''}
+          </div>
           <h3 style="margin:0 0 8px;font-size:14px;">Riwayat Pergerakan</h3>
           ${history.length ? history.map(h => `
             <div style="padding:8px 0;border-bottom:1px solid #e2e8f0;font-size:12px;">
@@ -833,6 +884,12 @@ window.WMS_APP = (function () {
     `);
     document.getElementById('mdl-edit-m').addEventListener('click', () => openMesinForm(m));
     document.getElementById('mdl-print-m').addEventListener('click', () => printMesinLabel(m));
+    document.getElementById('mdl-dl-bar').addEventListener('click', () => {
+      if (!m.sn_internal) { toast('SN Internal masih kosong.', 'warning'); return; }
+      window.StrukEngine.downloadBarcodePng(m.sn_internal, 'Barcode_' + m.sn_internal, m.nama_indonesia || m.kode_barang);
+    });
+    const printBarBtn = document.getElementById('mdl-print-bar');
+    if (printBarBtn) printBarBtn.addEventListener('click', () => printSnBarcode(m));
   }
 
   function openMesinForm(existing) {
@@ -845,8 +902,15 @@ window.WMS_APP = (function () {
           <div class="field-group"><label for="fm-nama">${escapeHtml(I18N.t('namaBarang'))} *</label><input id="fm-nama" type="text" required value="${escapeAttr(m.nama_barang || '')}"></div>
           <div class="field-group"><label for="fm-nama-id">${escapeHtml(I18N.t('namaIndonesia'))}</label><input id="fm-nama-id" type="text" value="${escapeAttr(m.nama_indonesia || '')}"></div>
           <div class="field-group"><label for="fm-satuan">${escapeHtml(I18N.t('satuan'))}</label><input id="fm-satuan" type="text" value="${escapeAttr(m.satuan || 'Unit')}"></div>
-          <div class="field-group"><label for="fm-sn-int">${escapeHtml(I18N.t('snInternal'))}</label><input id="fm-sn-int" type="text" value="${escapeAttr(m.sn_internal || '')}"></div>
+          <div class="field-group"><label for="fm-sn-int">${escapeHtml(I18N.t('snInternal'))}</label><input id="fm-sn-int" type="text" value="${escapeAttr(m.sn_internal || '')}" placeholder="Contoh: INT-2026-001"></div>
           <div class="field-group"><label for="fm-sn-org">${escapeHtml(I18N.t('snOriginal'))}</label><input id="fm-sn-org" type="text" value="${escapeAttr(m.sn_original || '')}"></div>
+        </div>
+        <div id="fm-sn-preview-wrap" class="sn-barcode-preview" style="margin-bottom:12px;">
+          ${m.sn_internal
+            ? window.StrukEngine.code128Svg(m.sn_internal, 44, { showText: true, barWidth: 2 })
+            : `<span style="font-size:12px;color:#64748b;">Ketik SN Internal untuk menampilkan pratinjau barcode Code128 otomatis.</span>`}
+        </div>
+        <div class="form-grid form-grid-2">
           <div class="field-group"><label for="fm-tipe">${escapeHtml(I18N.t('tipe'))}</label><input id="fm-tipe" type="text" value="${escapeAttr(m.tipe || '')}"></div>
           <div class="field-group"><label for="fm-merek">${escapeHtml(I18N.t('merek'))}</label><input id="fm-merek" type="text" value="${escapeAttr(m.merek || '')}"></div>
           <div class="field-group">
@@ -879,6 +943,14 @@ window.WMS_APP = (function () {
     `);
 
     document.getElementById('fm-cancel').addEventListener('click', closeModal);
+    document.getElementById('fm-sn-int').addEventListener('input', e => {
+      const val = e.target.value.trim().toUpperCase();
+      const box = document.getElementById('fm-sn-preview-wrap');
+      if (!box) return;
+      box.innerHTML = val
+        ? window.StrukEngine.code128Svg(val, 44, { showText: true, barWidth: 2 })
+        : `<span style="font-size:12px;color:#64748b;">Ketik SN Internal untuk menampilkan pratinjau barcode Code128 otomatis.</span>`;
+    });
     document.getElementById('form-mesin').addEventListener('submit', async e => {
       e.preventDefault();
       let fotoUrl = m.foto_url || '';
@@ -1280,26 +1352,39 @@ window.WMS_APP = (function () {
 
     if (tab === 'lokator') {
       body.innerHTML = `
-        <div style="display:flex;justify-content:flex-end;margin-bottom:10px;gap:8px;">
+        <div style="display:flex;flex-wrap:wrap;justify-content:flex-end;margin-bottom:10px;gap:8px;">
           <button type="button" class="btn btn-secondary" data-go="barcode">Cetak Barcode Semua Lokator</button>
-          <button type="button" class="btn btn-primary" id="btn-add-lok">Tambah Lokator</button>
+          <button type="button" class="btn btn-primary" id="btn-add-lok">${escapeHtml(I18N.t('tambahLokator'))}</button>
         </div>
         <div class="table-wrap"><table>
-          <thead><tr><th>Kode</th><th>Nama Indonesia</th><th>Nama Mandarin (中文)</th><th>Kategori</th><th>Aksi</th></tr></thead>
-          <tbody>${state.lokator.map(l => `
+          <thead><tr><th>Kode</th><th>Nama Indonesia</th><th>Nama Mandarin (中文)</th><th>Kategori</th><th>Status</th><th>Aksi</th></tr></thead>
+          <tbody>${state.lokator.map(l => {
+            const isAktif = String(l.aktif).toUpperCase() !== 'FALSE';
+            return `
             <tr>
               <td class="tabular"><strong>${escapeHtml(l.kode_lokator)}</strong></td>
               <td>${escapeHtml(l.nama_lokator)}</td>
               <td>${escapeHtml(l.nama_lokator_zh)}</td>
               <td><span class="pill ${l.kategori === 'Rusak' ? 'pill-rusak' : l.kategori === 'Eksternal' ? 'pill-solo' : 'pill-bc40'}">${escapeHtml(l.kategori)}</span></td>
-              <td><button type="button" class="btn btn-secondary btn-sm" data-bc-lok="${escapeAttr(l.lokator_id)}">Cetak Barcode</button></td>
-            </tr>`).join('')}
+              <td><span class="pill ${isAktif ? 'pill-aktif' : 'pill-rusak'}">${escapeHtml(isAktif ? I18N.t('aktifLabel') : I18N.t('nonaktifLabel'))}</span></td>
+              <td>
+                <div class="row-actions">
+                  <button type="button" class="btn btn-secondary btn-sm" data-edit-lok="${escapeAttr(l.lokator_id)}">Edit</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-bc-lok="${escapeAttr(l.lokator_id)}">Cetak Barcode</button>
+                </div>
+              </td>
+            </tr>`;
+          }).join('')}
           </tbody>
         </table></div>
       `;
-      body.querySelector('[data-go="barcode"]').addEventListener('click', () => navigate('barcode'));
+      body.querySelector('[data-go="barcode"]').addEventListener('click', () => { state.filters.barcodeTab = 'lokator'; navigate('barcode'); });
+      body.querySelectorAll('[data-edit-lok]').forEach(btn => btn.addEventListener('click', () => {
+        const lok = state.lokator.find(l => l.lokator_id === btn.dataset.editLok);
+        if (lok) openLokatorForm(lok);
+      }));
       body.querySelectorAll('[data-bc-lok]').forEach(btn => btn.addEventListener('click', () => printLokatorBarcode(btn.dataset.bcLok)));
-      document.getElementById('btn-add-lok').addEventListener('click', openLokatorForm);
+      document.getElementById('btn-add-lok').addEventListener('click', () => openLokatorForm());
     } else if (tab === 'supplier') {
       body.innerHTML = `
         <div style="display:flex;justify-content:flex-end;margin-bottom:10px;">
@@ -1372,36 +1457,68 @@ window.WMS_APP = (function () {
     }
   }
 
-  function openLokatorForm() {
-    openModal('Tambah Lokator', `
+  function openLokatorForm(existing) {
+    const isEdit = !!(existing && existing.lokator_id);
+    const l = isEdit ? existing : {};
+    const aktifVal = String(l.aktif).toUpperCase() !== 'FALSE';
+    openModal(isEdit ? `${I18N.t('editLokator')}: ${l.nama_lokator}` : I18N.t('tambahLokator'), `
       <form id="form-lok">
         <div class="form-grid form-grid-2">
-          <div class="field-group"><label for="fl-kode">Kode Lokator *</label><input id="fl-kode" type="text" required placeholder="Contoh: PR4"></div>
-          <div class="field-group"><label for="fl-kat">Kategori</label><select id="fl-kat"><option value="Produksi">Produksi</option><option value="Gudang">Gudang</option><option value="Rusak">Rusak</option><option value="Eksternal">Eksternal</option></select></div>
-          <div class="field-group"><label for="fl-nama">Nama Indonesia *</label><input id="fl-nama" type="text" required placeholder="Perakitan 4"></div>
-          <div class="field-group"><label for="fl-zh">Nama Mandarin (中文)</label><input id="fl-zh" type="text" placeholder="装配四线"></div>
+          <div class="field-group"><label for="fl-kode">Kode Lokator *</label><input id="fl-kode" type="text" required placeholder="Contoh: PR4" value="${escapeAttr(l.kode_lokator || '')}"></div>
+          <div class="field-group">
+            <label for="fl-kat">Kategori</label>
+            <select id="fl-kat">
+              ${['Produksi', 'Gudang', 'Rusak', 'Eksternal'].map(k => `<option value="${k}" ${(l.kategori || 'Produksi') === k ? 'selected' : ''}>${k}</option>`).join('')}
+            </select>
+          </div>
+          <div class="field-group"><label for="fl-nama">Nama Indonesia *</label><input id="fl-nama" type="text" required placeholder="Perakitan 4" value="${escapeAttr(l.nama_lokator || '')}"></div>
+          <div class="field-group"><label for="fl-zh">Nama Mandarin (中文)</label><input id="fl-zh" type="text" placeholder="装配四线" value="${escapeAttr(l.nama_lokator_zh || '')}"></div>
+          ${isEdit ? `
+            <div class="field-group">
+              <label for="fl-aktif">Status Lokator</label>
+              <select id="fl-aktif">
+                <option value="TRUE" ${aktifVal ? 'selected' : ''}>${escapeHtml(I18N.t('aktifLabel'))}</option>
+                <option value="FALSE" ${!aktifVal ? 'selected' : ''}>${escapeHtml(I18N.t('nonaktifLabel'))}</option>
+              </select>
+            </div>` : ''}
         </div>
-        <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="submit" class="btn btn-primary">${escapeHtml(I18N.t('simpan'))}</button></div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px;">
+          <button type="button" class="btn btn-secondary" id="fl-cancel">${escapeHtml(I18N.t('batal'))}</button>
+          <button type="submit" class="btn btn-primary">${escapeHtml(I18N.t('simpan'))}</button>
+        </div>
       </form>
     `);
+    document.getElementById('fl-cancel').addEventListener('click', closeModal);
     document.getElementById('form-lok').addEventListener('submit', async e => {
       e.preventDefault();
+      const kode = document.getElementById('fl-kode').value.trim().toUpperCase();
+      const nama = document.getElementById('fl-nama').value.trim();
+      const namaZh = document.getElementById('fl-zh').value.trim() || nama;
+      const kat = document.getElementById('fl-kat').value;
+      const isAktif = isEdit ? document.getElementById('fl-aktif').value === 'TRUE' : true;
       const payload = {
-        kode_lokator: document.getElementById('fl-kode').value.trim().toUpperCase(),
-        nama_lokator: document.getElementById('fl-nama').value.trim(),
-        nama_lokator_zh: document.getElementById('fl-zh').value.trim(),
-        kategori: document.getElementById('fl-kat').value
+        lokator_id: isEdit ? l.lokator_id : ('LOK-' + kode),
+        kode_lokator: kode,
+        nama_lokator: nama,
+        nama_lokator_zh: namaZh,
+        kategori: kat,
+        aktif: isAktif
       };
       if (state.preview) {
-        state.lokator.push({ ...payload, lokator_id: 'LOK-' + payload.kode_lokator, aktif: 'TRUE' });
-        toast('Lokator ditambahkan (pratinjau).', 'success');
+        if (isEdit) {
+          Object.assign(existing, { ...payload, aktif: isAktif ? 'TRUE' : 'FALSE' });
+          toast('Lokator diperbarui (pratinjau).', 'success');
+        } else {
+          state.lokator.push({ ...payload, aktif: 'TRUE' });
+          toast('Lokator ditambahkan (pratinjau).', 'success');
+        }
         closeModal();
         renderCurrentRoute();
         return;
       }
       const res = await API.call('saveLokator', payload);
       if (!res.success) { toast(res.message, 'error'); return; }
-      toast(res.message, 'success');
+      toast(res.message || (isEdit ? 'Lokator diperbarui.' : 'Lokator ditambahkan.'), 'success');
       closeModal();
       await bootFromServer();
     });
@@ -1519,26 +1636,164 @@ window.WMS_APP = (function () {
   }
 
   function renderBarcode(main) {
-    const cat = state.filters.barcodeCat;
-    const list = state.lokator.filter(l => !cat || l.kategori === cat);
+    const activeTab = state.filters.barcodeTab || 'lokator';
     const isOwner = state.user && state.user.role === 'Owner';
 
     main.innerHTML = `
-      <div class="page-header">
+      <div class="page-header no-print">
         <div>
           <h1 class="page-title">${escapeHtml(I18N.t('navBarcode'))}</h1>
-          <p class="page-desc">Buat dan cetak label barcode Code128 &amp; QR untuk setiap lokator (printer thermal 58/80mm atau A4).</p>
+          <p class="page-desc">Buat dan cetak label barcode Code128 &amp; QR untuk lokator maupun kode SN Internal barang (58/80mm atau A4).</p>
         </div>
         <div class="page-actions">
           ${isOwner ? `<button type="button" class="btn btn-secondary" id="btn-edit-tpl">Editor Template Label</button>` : ''}
-          <button type="button" class="btn btn-primary" id="btn-print-all-lok">Cetak Semua Lokator (${list.length})</button>
+          <button type="button" class="btn btn-primary" id="btn-print-all-bar">Cetak Semua di Halaman</button>
         </div>
       </div>
 
-      <div class="chip-row">
-        ${['', 'Produksi', 'Gudang', 'Rusak', 'Eksternal'].map(c => `<button type="button" class="chip ${cat === c ? 'active' : ''}" data-bcat="${c}">${c || 'Semua Kategori'}</button>`).join('')}
+      <div class="tabs no-print" role="tablist">
+        <button type="button" role="tab" class="tab-btn ${activeTab === 'lokator' ? 'active' : ''}" data-btab="lokator">Barcode Lokator (${state.lokator.length})</button>
+        <button type="button" role="tab" class="tab-btn ${activeTab === 'sn' ? 'active' : ''}" data-btab="sn">${escapeHtml(I18N.t('barcodeBarang'))}</button>
       </div>
 
+      <div id="barcode-body"></div>
+    `;
+
+    main.querySelectorAll('[data-btab]').forEach(btn => btn.addEventListener('click', () => {
+      state.filters.barcodeTab = btn.dataset.btab;
+      renderBarcode(main);
+    }));
+    document.getElementById('btn-print-all-bar').addEventListener('click', () => window.print());
+    const editBtn = document.getElementById('btn-edit-tpl');
+    if (editBtn) editBtn.addEventListener('click', openTemplateEditor);
+
+    const body = document.getElementById('barcode-body');
+
+    if (activeTab === 'sn') {
+      const q = (state.filters.barcodeSnQ || '').trim().toLowerCase();
+      const machines = state.mesin.filter(m => {
+        if (!q) return true;
+        return [m.kode_barang, m.nama_barang, m.nama_indonesia, m.sn_internal, lokLabel(m.lokator_id)].join(' ').toLowerCase().includes(q);
+      });
+      const genVal = (state.filters.barcodeGenSn || '').trim().toUpperCase();
+      const genLbl = (state.filters.barcodeGenLabel || '').trim();
+
+      body.innerHTML = `
+        <section class="card no-print" style="margin-bottom:16px;">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">${escapeHtml(I18N.t('generatorSn'))}</h2>
+              <p class="card-sub">Ketik angka atau kode SN Internal untuk langsung diubah menjadi barcode barang Code128 siap scan.</p>
+            </div>
+          </div>
+          <div class="two-col" style="align-items:center;">
+            <div>
+              <div class="field-group">
+                <label for="gen-sn-input">Kode / Angka SN Internal *</label>
+                <input id="gen-sn-input" type="text" value="${escapeAttr(state.filters.barcodeGenSn)}" placeholder="Contoh: 2026120001 atau INT-2026-001">
+              </div>
+              <div class="field-group">
+                <label for="gen-sn-label">Nama Barang (opsional)</label>
+                <input id="gen-sn-label" type="text" value="${escapeAttr(state.filters.barcodeGenLabel)}" placeholder="Contoh: Mesin Jahit Industri">
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-gen-svg">${escapeHtml(I18N.t('unduhSvg'))}</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-gen-png">${escapeHtml(I18N.t('unduhPng'))}</button>
+                <button type="button" class="btn btn-primary btn-sm" id="btn-gen-print">${escapeHtml(I18N.t('cetakBarcode'))}</button>
+              </div>
+            </div>
+            <div id="gen-sn-stage" class="sn-barcode-preview">
+              ${genVal
+                ? `${genLbl ? `<div style="font-size:13px;font-weight:700;color:#0f172a;">${escapeHtml(genLbl)}</div>` : ''}${window.StrukEngine.code128Svg(genVal, 64, { showText: true, barWidth: 2 })}`
+                : `<span style="font-size:13px;color:#64748b;">Masukkan angka/kode SN Internal di kiri untuk menghasilkan barcode.</span>`}
+            </div>
+          </div>
+        </section>
+
+        <section class="card no-print" style="margin-bottom:16px;">
+          <div class="field-group" style="margin:0;max-width:420px;">
+            <label for="bar-sn-search">Cari Mesin Terdaftar</label>
+            <input id="bar-sn-search" type="search" value="${escapeAttr(state.filters.barcodeSnQ)}" placeholder="Kode barang, nama, SN Internal, lokator...">
+          </div>
+        </section>
+
+        ${machines.length ? `
+          <div class="barcode-grid">
+            ${machines.map(m => {
+              const code = String(m.sn_internal || m.kode_barang || '').trim();
+              return `
+                <div class="label-tag">
+                  <div style="width:100%;display:flex;justify-content:space-between;font-size:10px;font-weight:600;color:#475569;">
+                    <span>${escapeHtml(m.kode_barang)}</span><span>${escapeHtml(lokLabel(m.lokator_id))}</span>
+                  </div>
+                  <div class="label-tag-name">${escapeHtml(m.nama_indonesia || m.nama_barang)}</div>
+                  ${window.StrukEngine.code128Svg(code, 48, { showText: true, barWidth: 2 })}
+                  <div style="width:100%;display:flex;gap:6px;" class="no-print">
+                    <button type="button" class="btn btn-secondary btn-sm" style="flex:1;" data-dl-sn="${escapeAttr(m.id_mesin)}">PNG</button>
+                    <button type="button" class="btn btn-primary btn-sm" style="flex:1;" data-print-sn="${escapeAttr(m.id_mesin)}">Cetak</button>
+                  </div>
+                </div>`;
+            }).join('')}
+          </div>
+        ` : `<div class="empty-state"><h3>Belum ada data mesin</h3><p>Tambahkan mesin di menu Inventori atau gunakan Generator Barcode SN Internal di atas.</p></div>`}
+      `;
+
+      const updateGenStage = () => {
+        const v = (document.getElementById('gen-sn-input').value || '').trim().toUpperCase();
+        const l = (document.getElementById('gen-sn-label').value || '').trim();
+        state.filters.barcodeGenSn = v;
+        state.filters.barcodeGenLabel = l;
+        const st = document.getElementById('gen-sn-stage');
+        st.innerHTML = v
+          ? `${l ? `<div style="font-size:13px;font-weight:700;color:#0f172a;">${escapeHtml(l)}</div>` : ''}${window.StrukEngine.code128Svg(v, 64, { showText: true, barWidth: 2 })}`
+          : `<span style="font-size:13px;color:#64748b;">Masukkan angka/kode SN Internal di kiri untuk menghasilkan barcode.</span>`;
+      };
+      document.getElementById('gen-sn-input').addEventListener('input', updateGenStage);
+      document.getElementById('gen-sn-label').addEventListener('input', updateGenStage);
+      document.getElementById('btn-gen-svg').addEventListener('click', () => {
+        const v = state.filters.barcodeGenSn.trim().toUpperCase();
+        if (!v) { toast('Masukkan kode SN Internal dulu.', 'warning'); return; }
+        window.StrukEngine.downloadBarcodeSvg(v, 'Barcode_SN_' + v);
+      });
+      document.getElementById('btn-gen-png').addEventListener('click', () => {
+        const v = state.filters.barcodeGenSn.trim().toUpperCase();
+        if (!v) { toast('Masukkan kode SN Internal dulu.', 'warning'); return; }
+        window.StrukEngine.downloadBarcodePng(v, 'Barcode_SN_' + v, state.filters.barcodeGenLabel);
+      });
+      document.getElementById('btn-gen-print').addEventListener('click', () => {
+        const v = state.filters.barcodeGenSn.trim().toUpperCase();
+        if (!v) { toast('Masukkan kode SN Internal dulu.', 'warning'); return; }
+        printSnBarcode({ sn_internal: v, kode_barang: '-', nama_indonesia: state.filters.barcodeGenLabel || 'BARANG WMS', lokator_id: '-' });
+      });
+      document.getElementById('bar-sn-search').addEventListener('input', e => {
+        state.filters.barcodeSnQ = e.target.value;
+        renderBarcode(main);
+        const inp = document.getElementById('bar-sn-search');
+        if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+      });
+      body.querySelectorAll('[data-dl-sn]').forEach(btn => btn.addEventListener('click', () => {
+        const m = state.mesin.find(x => x.id_mesin === btn.dataset.dlSn);
+        if (!m) return;
+        const code = String(m.sn_internal || m.kode_barang || '').trim();
+        window.StrukEngine.downloadBarcodePng(code, 'Barcode_SN_' + code, m.nama_indonesia || m.kode_barang);
+      }));
+      body.querySelectorAll('[data-print-sn]').forEach(btn => btn.addEventListener('click', () => {
+        const m = state.mesin.find(x => x.id_mesin === btn.dataset.printSn);
+        if (m) printSnBarcode(m);
+      }));
+      return;
+    }
+
+    const cat = state.filters.barcodeCat;
+    const list = state.lokator.filter(l => !cat || l.kategori === cat);
+    body.innerHTML = `
+      <div class="field-group no-print" style="max-width:280px;">
+        <label for="bar-lok-cat">Filter Kategori Lokator</label>
+        <select id="bar-lok-cat">
+          <option value="">Semua Kategori (${state.lokator.length})</option>
+          ${['Produksi', 'Gudang', 'Rusak', 'Eksternal'].map(c => `<option value="${c}" ${cat === c ? 'selected' : ''}>${c}</option>`).join('')}
+        </select>
+      </div>
       <div class="barcode-grid">
         ${list.map(l => {
           const qty = state.mesin.filter(m => m.lokator_id === l.lokator_id).reduce((a, b) => a + (Number(b.qty) || 0), 0);
@@ -1550,19 +1805,22 @@ window.WMS_APP = (function () {
               <div class="label-tag-code">${escapeHtml(l.kode_lokator)}</div>
               <div class="label-tag-name">${escapeHtml(l.nama_lokator)}</div>
               <div class="label-tag-zh">${escapeHtml(l.nama_lokator_zh)}</div>
-              ${window.StrukEngine.code128Svg('LOK-' + l.kode_lokator, 44)}
-              <div class="tabular" style="font-size:11px;color:#475569;">LOK-${escapeHtml(l.kode_lokator)} · ${qty} unit</div>
-              <button type="button" class="btn btn-primary btn-sm btn-block no-print" data-print-lok="${escapeAttr(l.lokator_id)}">Cetak Thermal / QR</button>
+              ${window.StrukEngine.code128Svg('LOK-' + l.kode_lokator, 44, { showText: true })}
+              <div class="tabular" style="font-size:11px;color:#475569;">${qty} unit</div>
+              <div style="width:100%;display:flex;gap:6px;" class="no-print">
+                <button type="button" class="btn btn-secondary btn-sm" style="flex:1;" data-dl-lok="${escapeAttr(l.lokator_id)}">PNG</button>
+                <button type="button" class="btn btn-primary btn-sm" style="flex:1;" data-print-lok="${escapeAttr(l.lokator_id)}">Cetak</button>
+              </div>
             </div>`;
         }).join('')}
       </div>
     `;
-
-    main.querySelectorAll('[data-bcat]').forEach(btn => btn.addEventListener('click', () => { state.filters.barcodeCat = btn.dataset.bcat; renderBarcode(main); }));
-    main.querySelectorAll('[data-print-lok]').forEach(btn => btn.addEventListener('click', () => printLokatorBarcode(btn.dataset.printLok)));
-    document.getElementById('btn-print-all-lok').addEventListener('click', () => window.print());
-    const editBtn = document.getElementById('btn-edit-tpl');
-    if (editBtn) editBtn.addEventListener('click', openTemplateEditor);
+    document.getElementById('bar-lok-cat').addEventListener('change', e => { state.filters.barcodeCat = e.target.value; renderBarcode(main); });
+    body.querySelectorAll('[data-dl-lok]').forEach(btn => btn.addEventListener('click', () => {
+      const lok = lokById(btn.dataset.dlLok);
+      if (lok) window.StrukEngine.downloadBarcodePng('LOK-' + lok.kode_lokator, 'Barcode_Lokator_' + lok.kode_lokator, lok.nama_lokator);
+    }));
+    body.querySelectorAll('[data-print-lok]').forEach(btn => btn.addEventListener('click', () => printLokatorBarcode(btn.dataset.printLok)));
   }
 
   function openTemplateEditor() {

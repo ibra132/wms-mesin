@@ -15,7 +15,8 @@ window.StrukEngine = (function () {
     '114131','311141','411131','211412','211214','211232','2331112'
   ];
 
-  function code128Svg(text, height) {
+  function code128Svg(text, height, opts) {
+    const options = opts || {};
     const clean = String(text || 'LOK').replace(/[^\x20-\x7E]/g, '-');
     const codes = [104]; // Start Code B
     let checksum = 104;
@@ -27,21 +28,85 @@ window.StrukEngine = (function () {
     codes.push(checksum % 103);
     codes.push(106); // Stop
 
-    let x = 8;
+    let x = 10;
     const h = height || 48;
+    const barW = options.barWidth || 2;
     const rects = [];
     codes.forEach(c => {
       const pat = CODE128_PATTERNS[c];
       for (let i = 0; i < pat.length; i++) {
-        const w = Number(pat[i]) * 2;
+        const w = Number(pat[i]) * barW;
         if (i % 2 === 0) {
-          rects.push(`<rect x="${x}" y="0" width="${w}" height="${h}" fill="#000000"></rect>`);
+          rects.push(`<rect x="${x}" y="4" width="${w}" height="${h}" fill="#000000"></rect>`);
         }
         x += w;
       }
     });
-    const totalW = x + 8;
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalW} ${h}" width="${Math.min(240, totalW)}" height="${h}" role="img" aria-label="Barcode ${escapeAttr(clean)}" style="max-width:100%;height:${h}px;">${rects.join('')}</svg>`;
+    const totalW = x + 10;
+    const textH = options.showText ? 18 : 4;
+    const totalH = h + 4 + textH;
+    const textEl = options.showText
+      ? `<text x="${totalW / 2}" y="${h + 18}" text-anchor="middle" font-family="ui-monospace,Consolas,monospace" font-size="13" font-weight="700" fill="#000000">${escapeHtml(clean)}</text>`
+      : '';
+    const maxW = options.fullWidth ? '100%' : `${Math.min(280, totalW)}px`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalW} ${totalH}" width="${totalW}" height="${totalH}" role="img" aria-label="Barcode ${escapeAttr(clean)}" style="max-width:${maxW};width:100%;height:auto;background:#ffffff;">`
+      + `<rect x="0" y="0" width="${totalW}" height="${totalH}" fill="#ffffff"></rect>`
+      + rects.join('') + textEl + `</svg>`;
+  }
+
+  function downloadBarcodeSvg(text, filename) {
+    const clean = String(text || '').trim();
+    if (!clean) return;
+    const svg = code128Svg(clean, 64, { showText: true, barWidth: 2 });
+    const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = (filename || ('Barcode_' + clean.replace(/[^a-zA-Z0-9_-]/g, '_'))) + '.svg';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 200);
+  }
+
+  function downloadBarcodePng(text, filename, subtitle) {
+    const clean = String(text || '').trim();
+    if (!clean) return Promise.resolve();
+    const svg = code128Svg(clean, 72, { showText: true, barWidth: 3 });
+    return new Promise(resolve => {
+      const svgBlob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(svgBlob);
+      const img = new Image();
+      img.onload = () => {
+        const extraTop = subtitle ? 28 : 12;
+        const pad = 16;
+        const canvas = document.createElement('canvas');
+        canvas.width = img.width + pad * 2;
+        canvas.height = img.height + extraTop + pad;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        if (subtitle) {
+          ctx.fillStyle = '#0f172a';
+          ctx.font = 'bold 14px Inter, Arial, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(String(subtitle).slice(0, 42), canvas.width / 2, 22);
+        }
+        ctx.drawImage(img, pad, extraTop);
+        URL.revokeObjectURL(url);
+        const a = document.createElement('a');
+        a.href = canvas.toDataURL('image/png');
+        a.download = (filename || ('Barcode_' + clean.replace(/[^a-zA-Z0-9_-]/g, '_'))) + '.png';
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => a.remove(), 200);
+        resolve();
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        downloadBarcodeSvg(clean, filename);
+        resolve();
+      };
+      img.src = url;
+    });
   }
 
   function applyModifiers(val, mod) {
@@ -169,6 +234,8 @@ window.StrukEngine = (function () {
 
   return {
     code128Svg,
+    downloadBarcodeSvg,
+    downloadBarcodePng,
     renderHtml,
     hydrateQrNodes,
     toEscPosText

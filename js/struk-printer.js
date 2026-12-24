@@ -37,10 +37,25 @@ window.StrukPrinter = (function () {
     '[CUT]'
   ].join('\n');
 
+  const DEFAULT_SN_BARCODE_TPL = [
+    '[C][B]WMS MESIN',
+    '[C]BARCODE BARANG (SN INTERNAL)',
+    '[=]',
+    '[C][B]{{NAMA_INDONESIA}}',
+    '[LR]Kode||{{KODE_BARANG}}',
+    '[LR]Lokator||{{LOKATOR_NAMA}}',
+    '[-]',
+    '[BAR]{{SN_INTERNAL}}',
+    '[C][B]{{SN_INTERNAL}}',
+    '[FEED]',
+    '[CUT]'
+  ].join('\n');
+
   const state = {
     templates: {
       LOKATOR_BARCODE: { kode: 'LOKATOR_BARCODE', nama: 'Label Barcode Lokator', jenis: 'LOKATOR', isi: DEFAULT_LOKATOR_TPL },
-      MESIN_LABEL: { kode: 'MESIN_LABEL', nama: 'Label QR & Barcode Mesin', jenis: 'MESIN', isi: DEFAULT_MESIN_TPL }
+      MESIN_LABEL: { kode: 'MESIN_LABEL', nama: 'Label QR & Barcode Mesin', jenis: 'MESIN', isi: DEFAULT_MESIN_TPL },
+      SN_BARCODE: { kode: 'SN_BARCODE', nama: 'Label Barcode Barang (SN Internal)', jenis: 'MESIN', isi: DEFAULT_SN_BARCODE_TPL }
     },
     config: { lebarKertas: 58, rangkap: 1, otomatisPotong: true }
   };

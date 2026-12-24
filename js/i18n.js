@@ -19,7 +19,7 @@ window.WMS_I18N = {
       navTransaksi: 'Transaksi & Mutasi',
       navSto: 'Stock Opname (STO)',
       navMaster: 'Master Data',
-      navBarcode: 'Barcode Lokator',
+      navBarcode: 'Barcode Lokator & Barang',
       navTransfer: 'Upload / Unduh Data',
       navLaporan: 'Laporan & PDF',
       navAdmin: 'Pengguna & Audit',
@@ -93,7 +93,17 @@ window.WMS_I18N = {
       setujui: 'Setujui & Koreksi Stok',
       tolak: 'Tolak',
       scanFallbackPlaceholder: 'Ketik Kode Barang atau SN Internal...',
-      cari: 'Cari'
+      cari: 'Cari',
+      allLocators: 'Semua Lokator',
+      tambahLokator: 'Tambah Lokator',
+      editLokator: 'Edit Lokator',
+      barcodeBarang: 'Barcode Barang (SN Internal)',
+      generatorSn: 'Generator Barcode SN Internal',
+      cetakBarcode: 'Cetak Barcode',
+      unduhPng: 'Unduh PNG',
+      unduhSvg: 'Unduh SVG',
+      aktifLabel: 'Aktif',
+      nonaktifLabel: 'Nonaktif'
     },
     zh: {
       appSubtitle: '工厂机械库存管理系统',
@@ -112,7 +122,7 @@ window.WMS_I18N = {
       navTransaksi: '出入库与调拨',
       navSto: '库存盘点 (STO)',
       navMaster: '基础数据',
-      navBarcode: '库位条码',
+      navBarcode: '库位与物料条码',
       navTransfer: '导入 / 导出数据',
       navLaporan: '报表与 PDF',
       navAdmin: '账号与审计',
@@ -186,7 +196,17 @@ window.WMS_I18N = {
       setujui: '批准并调整库存',
       tolak: '驳回',
       scanFallbackPlaceholder: '输入物料编码或内部序列号...',
-      cari: '查询'
+      cari: '查询',
+      allLocators: '全部库位',
+      tambahLokator: '新增库位',
+      editLokator: '编辑库位',
+      barcodeBarang: '物料条码 (内部序列号)',
+      generatorSn: '内部序列号条码生成器',
+      cetakBarcode: '打印条码',
+      unduhPng: '下载 PNG',
+      unduhSvg: '下载 SVG',
+      aktifLabel: '启用',
+      nonaktifLabel: '停用'
     }
   },
   t(key, fallback) {
