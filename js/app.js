@@ -1305,7 +1305,7 @@ window.WMS_APP = (function () {
                 <label for="trx-tujuan">Lokator Tujuan *</label>
                 <select id="trx-tujuan" required>${state.lokator.map(l => `<option value="${escapeAttr(l.lokator_id)}">${escapeHtml(I18N.lokatorName(l))}</option>`).join('')}</select>
               </div>` : isSolo ? `<div class="field-group"><label>Lokator Tujuan</label><input type="text" value="Solo (Eksternal)" disabled></div>`
-              : isRusak ? `<div class="field-group"><label>Lokator Tujuan</label><input type="text" value="Rusak" disabled></div>`
+              : isRusak ? `<div class="field-group"><label>Status Tujuan</label><input type="text" value="Rusak (lokator tetap)" disabled></div>`
               : isTidakDipakai ? `<div class="field-group"><label>Status Tujuan</label><input type="text" value="Tidak Dipakai (lokator tetap)" disabled></div>` : ''}
             ${active === 'Pemasukan' ? `
               <div class="field-group">
@@ -1349,7 +1349,7 @@ window.WMS_APP = (function () {
         id_mesin: idMesin,
         tanggal: document.getElementById('trx-tgl').value,
         qty,
-        lokator_tujuan: document.getElementById('trx-tujuan') ? document.getElementById('trx-tujuan').value : (isSolo ? 'LOK-SLO' : isRusak ? 'LOK-RSK' : target.lokator_id),
+        lokator_tujuan: document.getElementById('trx-tujuan') ? document.getElementById('trx-tujuan').value : (isSolo ? 'LOK-SLO' : target.lokator_id),
         id_dokumen_bc: document.getElementById('trx-bc') ? document.getElementById('trx-bc').value.trim() : '',
         keterangan: document.getElementById('trx-ket').value.trim()
       };
@@ -1367,8 +1367,9 @@ window.WMS_APP = (function () {
         const asal = target.lokator_id;
         if (active === 'Pemasukan') { target.qty += qty; target.lokator_id = payload.lokator_tujuan; target.status_kondisi = 'Aktif'; }
         else if (active === 'Pengeluaran') { target.qty -= qty; }
+        else if (isRusak) { target.status_kondisi = 'Rusak'; }
         else if (isTidakDipakai) { target.status_kondisi = 'Tidak Dipakai'; }
-        else { target.lokator_id = payload.lokator_tujuan; target.status_kondisi = isRusak ? 'Rusak' : isSolo ? 'Di Solo' : 'Aktif'; }
+        else { target.lokator_id = payload.lokator_tujuan; target.status_kondisi = isSolo ? 'Di Solo' : 'Aktif'; }
         state.transaksi.unshift({
           id_transaksi: 'TRX-' + Date.now().toString().slice(-5),
           tanggal: payload.tanggal,
@@ -1566,7 +1567,6 @@ window.WMS_APP = (function () {
         if (decision === 'Disetujui' && m) {
           m.qty = s.stok_fisik;
           m.status_kondisi = s.kondisi_fisik === 'Rusak' ? 'Rusak' : s.kondisi_fisik === 'Tidak Dipakai' ? 'Tidak Dipakai' : 'Aktif';
-          if (s.kondisi_fisik === 'Rusak') m.lokator_id = 'LOK-RSK';
         }
         toast('STO ' + decision.toLowerCase() + ' (pratinjau).', 'success');
         closeModal();
