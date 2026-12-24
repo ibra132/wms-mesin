@@ -206,25 +206,71 @@ window.WMS_APP = (function () {
     badge.hidden = draftCount === 0;
   }
 
-  async function bootFromServer() {
-    const swr = API.readSwr('boot');
-    if (swr && swr.v && swr.v.mesin) {
-      applyBootPayload(swr.v);
-      showShell();
-    }
-    const res = await API.call('boot');
-    if (!res.success) {
-      if (res.code === 'AUTH_REQUIRED') {
-        API.setToken('');
-        document.getElementById('app-shell').hidden = true;
-        document.getElementById('login-view').hidden = false;
+  let _bootPromise = null;
+
+  function persistSwrState() {
+    if (state.preview || !state.user) return;
+    API.writeSwr('boot', {
+      user: state.user,
+      lokator: state.lokator,
+      supplier: state.supplier,
+      dokumenBc: state.dokumenBc,
+      mesin: state.mesin,
+      transaksi: state.transaksi,
+      sto: state.sto,
+      docTemplates: state.docTemplates
+    });
+  }
+
+  function renderCurrentRoutePreserveScroll() {
+    const prevY = window.scrollY || window.pageYOffset || 0;
+    renderCurrentRoute();
+    requestAnimationFrame(() => {
+      window.scrollTo({ top: prevY, behavior: 'auto' });
+    });
+  }
+
+  async function bootFromServer(opts) {
+    const o = opts || {};
+    const silent = !!o.silent;
+    const shell = document.getElementById('app-shell');
+    const isInitialHidden = shell ? shell.hidden : true;
+
+    if (!silent && isInitialHidden) {
+      const swr = API.readSwr('boot');
+      if (swr && swr.v && swr.v.mesin) {
+        applyBootPayload(swr.v);
+        showShell();
       }
-      toast(res.message || 'Gagal memuat data server.', 'error');
-      return;
     }
-    API.writeSwr('boot', res.data);
-    applyBootPayload(res.data);
-    showShell();
+
+    if (_bootPromise) return _bootPromise;
+    _bootPromise = (async () => {
+      try {
+        const res = await API.call('boot');
+        if (!res.success) {
+          if (res.code === 'AUTH_REQUIRED') {
+            API.setToken('');
+            document.getElementById('app-shell').hidden = true;
+            document.getElementById('login-view').hidden = false;
+          }
+          if (!silent) toast(res.message || 'Gagal memuat data server.', 'error');
+          return;
+        }
+        API.writeSwr('boot', res.data);
+        applyBootPayload(res.data);
+        if (document.getElementById('app-shell').hidden) {
+          showShell();
+        } else if (silent && !document.getElementById('modal-root').hidden) {
+          applyUserChrome();
+        } else {
+          renderCurrentRoutePreserveScroll();
+        }
+      } finally {
+        _bootPromise = null;
+      }
+    })();
+    return _bootPromise;
   }
 
   function applyBootPayload(d) {
@@ -1184,17 +1230,17 @@ window.WMS_APP = (function () {
     });
     document.getElementById('form-mesin').addEventListener('submit', async e => {
       e.preventDefault();
-      let fotoUrl = m.foto_url || '';
-      const fileInp = document.getElementById('fm-foto');
-      if (fileInp.files && fileInp.files[0]) {
-        const compressed = await compressImage(fileInp.files[0]);
-        if (state.preview) {
-          fotoUrl = compressed;
-        } else {
-          const up = await API.call('uploadFoto', { base64: compressed, kategori: 'Foto_Mesin', filename: fileInp.files[0].name });
-          if (up.success) fotoUrl = up.data.url;
-        }
-      }
+      const formEl = e.currentTarget;
+      const submitBtn = formEl.querySelector('button[type="submit"]');
+      if (submitBtn && submitBtn.disabled) return;
+
+      const origBtnText = submitBtn ? submitBtn.textContent : '';
+      const setSaving = (busy, label) => {
+        if (!submitBtn) return;
+        submitBtn.disabled = busy;
+        submitBtn.textContent = busy ? (label || 'Menyimpan...') : origBtnText;
+      };
+
       const payload = {
         id_mesin: isEdit ? (m.id_mesin || '') : '',
         kode_barang: document.getElementById('fm-kode').value.trim().toUpperCase(),
@@ -1207,9 +1253,11 @@ window.WMS_APP = (function () {
         merek: document.getElementById('fm-merek').value.trim(),
         lokator_id: document.getElementById('fm-lok').value,
         qty: Number(document.getElementById('fm-qty').value) || 0,
+        status_kondisi: isEdit ? (m.status_kondisi || 'Aktif') : 'Aktif',
         id_dokumen_bc: document.getElementById('fm-bc').value.trim(),
-        foto_url: fotoUrl
+        foto_url: m.foto_url || ''
       };
+      if (!isEdit && payload.lokator_id === 'LOK-SLO') payload.status_kondisi = 'Di Solo';
       if (isDuplicate && payload.sn_internal && state.mesin.some(x => String(x.sn_internal || '').trim().toUpperCase() === payload.sn_internal)) {
         toast('SN Internal sudah digunakan oleh mesin lain. Ubah agar unik.', 'error');
         return;
@@ -1236,23 +1284,69 @@ window.WMS_APP = (function () {
         }
       }
 
-      if (state.preview) {
-        if (isEdit) {
-          Object.assign(existing, payload);
-        } else {
-          state.mesin.unshift({ ...payload, id_mesin: 'MSN-' + Date.now(), status_kondisi: payload.lokator_id === 'LOK-RSK' ? 'Rusak' : payload.lokator_id === 'LOK-SLO' ? 'Di Solo' : 'Aktif' });
+      try {
+        const fileInp = document.getElementById('fm-foto');
+        if (fileInp && fileInp.files && fileInp.files[0]) {
+          setSaving(true, 'Mengompres foto...');
+          const compressed = await compressImage(fileInp.files[0]);
+          if (state.preview) {
+            payload.foto_url = compressed;
+          } else {
+            setSaving(true, 'Mengunggah foto...');
+            const up = await API.call('uploadFoto', { base64: compressed, kategori: 'Foto_Mesin', filename: fileInp.files[0].name });
+            if (!up.success) {
+              toast(up.message || 'Gagal mengunggah foto. Coba ulangi.', 'error');
+              return;
+            }
+            payload.foto_url = up.data.url;
+          }
         }
-        toast('Data mesin tersimpan (pratinjau).', 'success');
-        closeModal();
-        renderCurrentRoute();
-        return;
-      }
 
-      const res = await API.call('saveMesin', payload);
-      if (!res.success) { toast(res.message, 'error'); return; }
-      toast(res.message || 'Tersimpan.', 'success');
-      closeModal();
-      await bootFromServer();
+        if (state.preview) {
+          if (isEdit) {
+            Object.assign(existing, payload);
+          } else {
+            state.mesin.unshift({ ...payload, id_mesin: 'MSN-' + Date.now() });
+          }
+          toast('Data mesin tersimpan (pratinjau).', 'success');
+          closeModal();
+          renderCurrentRoutePreserveScroll();
+          return;
+        }
+
+        setSaving(true, 'Menyimpan...');
+        const res = await API.call('saveMesin', payload);
+        if (!res.success) {
+          toast(res.message || 'Gagal menyimpan data mesin.', 'error');
+          return;
+        }
+
+        const savedId = (res.data && res.data.id_mesin) || payload.id_mesin || ('MSN-' + Date.now());
+        const savedRow = {
+          ...(isEdit ? existing : {}),
+          ...payload,
+          id_mesin: savedId,
+          nama_indonesia: payload.nama_indonesia || payload.nama_barang,
+          qr_value: 'WMS:' + payload.kode_barang + ':' + payload.sn_internal,
+          updated_at: new Date().toISOString(),
+          updated_by: (state.user && state.user.username) || ''
+        };
+        if (isEdit) {
+          const idx = state.mesin.findIndex(x => x.id_mesin === savedId);
+          if (idx >= 0) state.mesin[idx] = savedRow;
+        } else {
+          state.mesin.unshift(savedRow);
+        }
+        persistSwrState();
+        toast(res.message || 'Tersimpan.', 'success');
+        closeModal();
+        renderCurrentRoutePreserveScroll();
+        bootFromServer({ silent: true });
+      } catch (err) {
+        toast('Terjadi kendala saat menyimpan: ' + ((err && err.message) || 'Coba ulangi.'), 'error');
+      } finally {
+        setSaving(false);
+      }
     });
   }
 
@@ -2562,29 +2656,44 @@ window.WMS_APP = (function () {
     });
   }
 
-  // Kompresi foto di sisi HP agar hemat ruang Drive dan aman dari batas payload POST GAS.
+  // Kompresi foto ringan di sisi HP memakai ObjectURL agar hemat RAM dan tidak memicu tab restart.
   function compressImage(file) {
-    return new Promise(resolve => {
-      const reader = new FileReader();
-      reader.onload = ev => {
-        const img = new Image();
-        img.onload = () => {
-          const maxDim = 1280;
-          let w = img.width, h = img.height;
+    return new Promise((resolve, reject) => {
+      if (!file) { reject(new Error('File foto kosong.')); return; }
+      const objUrl = URL.createObjectURL(file);
+      const cleanup = () => { try { URL.revokeObjectURL(objUrl); } catch (e) {} };
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const maxDim = 1024;
+          let w = img.naturalWidth || img.width;
+          let h = img.naturalHeight || img.height;
+          if (!w || !h) { cleanup(); reject(new Error('Dimensi foto tidak terbaca.')); return; }
           if (w > maxDim || h > maxDim) {
             const ratio = Math.min(maxDim / w, maxDim / h);
-            w = Math.round(w * ratio);
-            h = Math.round(h * ratio);
+            w = Math.max(1, Math.round(w * ratio));
+            h = Math.max(1, Math.round(h * ratio));
           }
           const canvas = document.createElement('canvas');
           canvas.width = w;
           canvas.height = h;
-          canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-          resolve(canvas.toDataURL('image/jpeg', 0.75));
-        };
-        img.src = ev.target.result;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.72);
+          canvas.width = 0;
+          canvas.height = 0;
+          cleanup();
+          resolve(dataUrl);
+        } catch (err) {
+          cleanup();
+          reject(err);
+        }
       };
-      reader.readAsDataURL(file);
+      img.onerror = () => {
+        cleanup();
+        reject(new Error('Gagal membaca file foto. Gunakan format JPG/PNG.'));
+      };
+      img.src = objUrl;
     });
   }
 

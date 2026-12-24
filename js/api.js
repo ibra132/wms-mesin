@@ -50,32 +50,73 @@ window.WMS_API = (function () {
     });
   }
 
-  async function rawPost(action, data) {
+  async function rawPost(action, data, attempt) {
     const url = gasUrl();
     if (!url) {
       return { success: false, message: 'URL GAS belum diatur di js/config.js.' };
     }
-    const res = await fetch(url, {
-      method: 'POST',
-      // Wajib text/plain agar browser tidak memicu preflight OPTIONS yang ditolak GAS.
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({
-        action,
-        token: getToken(),
-        data: data || {}
-      })
-    });
-    const json = await res.json();
-    if (json && json.nq > 0) {
-      setTimeout(() => {
-        fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ action: 'drainQueue' })
-        }).catch(() => {});
-      }, 250);
+    const isRead = /^(boot|get|list|ping)/i.test(action);
+    const timeoutMs = /^(uploadFoto|importCommit|boot)/i.test(action) ? 45000 : 25000;
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        // Wajib text/plain agar browser tidak memicu preflight OPTIONS yang ditolak GAS.
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          action,
+          token: getToken(),
+          data: data || {}
+        }),
+        signal: ctrl ? ctrl.signal : undefined
+      });
+      if (!res.ok) {
+        if (isRead && !attempt) {
+          await new Promise(r => setTimeout(r, 700));
+          return rawPost(action, data, 1);
+        }
+        return { success: false, message: 'Server merespons status ' + res.status + '. Coba lagi sebentar.' };
+      }
+      const text = await res.text();
+      let json = null;
+      try {
+        json = text ? JSON.parse(text) : null;
+      } catch (parseErr) {
+        if (isRead && !attempt) {
+          await new Promise(r => setTimeout(r, 700));
+          return rawPost(action, data, 1);
+        }
+        return { success: false, message: 'Respons server tidak valid. Pastikan koneksi stabil lalu coba lagi.' };
+      }
+      if (!json || typeof json !== 'object') {
+        return { success: false, message: 'Respons server kosong. Coba lagi.' };
+      }
+      if (json.nq > 0) {
+        setTimeout(() => {
+          fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({ action: 'drainQueue' })
+          }).catch(() => {});
+        }, 250);
+      }
+      return json;
+    } catch (err) {
+      const isAbort = err && err.name === 'AbortError';
+      if (isRead && !attempt && !isAbort) {
+        await new Promise(r => setTimeout(r, 800));
+        return rawPost(action, data, 1);
+      }
+      return {
+        success: false,
+        message: isAbort
+          ? 'Koneksi ke server melebihi batas waktu. Periksa sinyal internet lalu coba lagi.'
+          : 'Gagal terhubung ke server. Periksa koneksi internet Anda lalu coba lagi.'
+      };
+    } finally {
+      if (timer) clearTimeout(timer);
     }
-    return json;
   }
 
   async function call(action, data) {
