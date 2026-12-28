@@ -243,9 +243,20 @@ input:focus, select:focus, textarea:focus {
   .form-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .form-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .form-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .form-grid-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (min-width: 1024px) {
   .form-grid-4 { grid-template-columns: 1.4fr 1.1fr 0.9fr 0.9fr; }
+  .form-grid-5 { grid-template-columns: 1.35fr 0.85fr 1.05fr 0.85fr 0.85fr; }
+}
+@media (min-width: 768px) {
+  .inv-filter-sticky {
+    position: sticky;
+    top: var(--topbar-h);
+    z-index: 30;
+    background: var(--surface);
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+  }
 }
 
 /* Buttons */

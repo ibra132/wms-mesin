@@ -41,6 +41,7 @@ window.WMS_APP = (function () {
     docTemplates: [],
     filters: {
       invQ: '',
+      invPrefix: '',
       invLok: '',
       invStatus: '',
       invBc: '',
@@ -790,9 +791,17 @@ window.WMS_APP = (function () {
     });
   }
 
+  function codePrefix(kode) {
+    const raw = String(kode || '').trim().toUpperCase();
+    const m = raw.match(/^[A-Z]+/);
+    return m ? m[0] : (raw ? raw.slice(0, 3) : '');
+  }
+
   function filteredMesin() {
     const q = state.filters.invQ.trim().toLowerCase();
+    const pfx = state.filters.invPrefix;
     return state.mesin.filter(m => {
+      if (pfx && codePrefix(m.kode_barang) !== pfx) return false;
       if (state.filters.invLok && m.lokator_id !== state.filters.invLok) return false;
       if (state.filters.invStatus && m.status_kondisi !== state.filters.invStatus) return false;
       const bc = bcById(m.id_dokumen_bc);
@@ -901,9 +910,13 @@ window.WMS_APP = (function () {
     const list = filteredMesin();
     const showPrice = canSeePrices();
     const lokCounts = {};
+    const prefixCounts = {};
     state.mesin.forEach(m => {
       lokCounts[m.lokator_id] = (lokCounts[m.lokator_id] || 0) + 1;
+      const p = codePrefix(m.kode_barang);
+      if (p) prefixCounts[p] = (prefixCounts[p] || 0) + 1;
     });
+    const prefixList = Object.keys(prefixCounts).sort();
 
     main.innerHTML = `
       <div class="page-header">
@@ -917,11 +930,18 @@ window.WMS_APP = (function () {
         </div>
       </div>
 
-      <section class="card">
-        <div class="form-grid form-grid-4">
+      <section class="card inv-filter-sticky">
+        <div class="form-grid form-grid-5">
           <div class="field-group" style="margin:0;">
             <label for="inv-q">${escapeHtml(I18N.t('cari'))}</label>
             <input id="inv-q" type="search" value="${escapeAttr(state.filters.invQ)}" placeholder="Kode, nama, SN, No. Aju...">
+          </div>
+          <div class="field-group" style="margin:0;">
+            <label for="inv-prefix">Awalan Kode</label>
+            <select id="inv-prefix">
+              <option value="">Semua (${state.mesin.length})</option>
+              ${prefixList.map(p => `<option value="${escapeAttr(p)}" ${state.filters.invPrefix === p ? 'selected' : ''}>${escapeHtml(p)} (${prefixCounts[p]})</option>`).join('')}
+            </select>
           </div>
           <div class="field-group" style="margin:0;">
             <label for="inv-lok">${escapeHtml(I18N.t('lokator'))}</label>
@@ -987,12 +1007,14 @@ window.WMS_APP = (function () {
       clearTimeout(_qTimer);
       _qTimer = setTimeout(refreshResults, 180);
     });
+    document.getElementById('inv-prefix').addEventListener('change', e => { state.filters.invPrefix = e.target.value; refreshResults(); });
     document.getElementById('inv-lok').addEventListener('change', e => { state.filters.invLok = e.target.value; refreshResults(); });
     document.getElementById('inv-status').addEventListener('change', e => { state.filters.invStatus = e.target.value; refreshResults(); });
     document.getElementById('inv-bc').addEventListener('change', e => { state.filters.invBc = e.target.value; refreshResults(); });
     document.getElementById('btn-inv-reset').addEventListener('click', () => {
-      state.filters.invQ = ''; state.filters.invLok = ''; state.filters.invStatus = ''; state.filters.invBc = '';
+      state.filters.invQ = ''; state.filters.invPrefix = ''; state.filters.invLok = ''; state.filters.invStatus = ''; state.filters.invBc = '';
       document.getElementById('inv-q').value = '';
+      document.getElementById('inv-prefix').value = '';
       document.getElementById('inv-lok').value = '';
       document.getElementById('inv-status').value = '';
       document.getElementById('inv-bc').value = '';
