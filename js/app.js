@@ -919,18 +919,19 @@ window.WMS_APP = (function () {
     const prefixList = Object.keys(prefixCounts).sort();
 
     main.innerHTML = `
-      <div class="page-header">
-        <div>
-          <h1 class="page-title">${escapeHtml(I18N.t('navInventori'))}</h1>
-          <p class="page-desc">Daftar mesin di ${state.lokator.filter(l => l.kategori === 'Produksi' || l.kategori === 'Gudang').length} lokator produksi/gudang, Rusak, dan Solo.</p>
+      <div class="inv-sticky-bar">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">${escapeHtml(I18N.t('navInventori'))}</h1>
+            <p class="page-desc">Daftar mesin di ${state.lokator.filter(l => l.kategori === 'Produksi' || l.kategori === 'Gudang').length} lokator produksi/gudang, Rusak, dan Solo.</p>
+          </div>
+          <div class="page-actions">
+            <button type="button" class="btn btn-secondary" id="btn-inv-csv">${escapeHtml(I18N.t('exportCsv'))}</button>
+            <button type="button" class="btn btn-primary" id="btn-add-mesin">${escapeHtml(I18N.t('tambahMesin'))}</button>
+          </div>
         </div>
-        <div class="page-actions">
-          <button type="button" class="btn btn-secondary" id="btn-inv-csv">${escapeHtml(I18N.t('exportCsv'))}</button>
-          <button type="button" class="btn btn-primary" id="btn-add-mesin">${escapeHtml(I18N.t('tambahMesin'))}</button>
-        </div>
-      </div>
 
-      <section class="card inv-filter-sticky">
+        <section class="card">
         <div class="form-grid form-grid-5">
           <div class="field-group" style="margin:0;">
             <label for="inv-q">${escapeHtml(I18N.t('cari'))}</label>
@@ -976,7 +977,8 @@ window.WMS_APP = (function () {
           <span class="filter-count tabular" id="inv-count">Menampilkan ${list.length} dari ${state.mesin.length} data mesin</span>
           <button type="button" class="btn btn-ghost btn-sm" id="btn-inv-reset">${escapeHtml(I18N.t('resetFilter'))}</button>
         </div>
-      </section>
+        </section>
+      </div>
 
       <div id="inv-results">${renderInventoriResultsHtml(list, showPrice)}</div>
     `;

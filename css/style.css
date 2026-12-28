@@ -250,12 +250,23 @@ input:focus, select:focus, textarea:focus {
   .form-grid-5 { grid-template-columns: 1.35fr 0.85fr 1.05fr 0.85fr 0.85fr; }
 }
 @media (min-width: 768px) {
-  .inv-filter-sticky {
+  .inv-sticky-bar {
     position: sticky;
     top: var(--topbar-h);
     z-index: 30;
-    background: var(--surface);
-    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+    background: var(--canvas);
+    margin: -20px -20px 16px;
+    padding: 20px 20px 12px;
+    border-bottom: 1px solid var(--border);
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+  }
+  .inv-sticky-bar .page-header { margin-bottom: 12px; }
+  .inv-sticky-bar .card { margin-bottom: 0; }
+}
+@media (min-width: 1024px) {
+  .inv-sticky-bar {
+    margin: -24px -24px 16px;
+    padding: 24px 24px 12px;
   }
 }
 
