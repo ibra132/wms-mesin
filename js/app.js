@@ -20,6 +20,7 @@ window.WMS_APP = (function () {
     { lokator_id: 'LOK-14', kode_lokator: 'PR3', nama_lokator: 'Perakitan 3', nama_lokator_zh: '装配三线', kategori: 'Produksi', aktif: 'TRUE' },
     { lokator_id: 'LOK-15', kode_lokator: 'PR5', nama_lokator: 'Perakitan 5', nama_lokator_zh: '装配五线', kategori: 'Produksi', aktif: 'TRUE' },
     { lokator_id: 'LOK-16', kode_lokator: 'PR6', nama_lokator: 'Perakitan 6', nama_lokator_zh: '装配六线', kategori: 'Produksi', aktif: 'TRUE' },
+    { lokator_id: 'LOK-17', kode_lokator: 'MX3', nama_lokator: 'Mixing 3', nama_lokator_zh: '混炼三区', kategori: 'Produksi', aktif: 'TRUE' },
     { lokator_id: 'LOK-RSK', kode_lokator: 'RSK', nama_lokator: 'Rusak', nama_lokator_zh: '损坏区', kategori: 'Rusak', aktif: 'TRUE' },
     { lokator_id: 'LOK-SLO', kode_lokator: 'SLO', nama_lokator: 'Solo', nama_lokator_zh: '梭罗分厂', kategori: 'Eksternal', aktif: 'TRUE' }
   ];
