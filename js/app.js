@@ -36,12 +36,14 @@ window.WMS_APP = (function () {
     mesin: [],
     produksiPl: [],
     produksiItem: [],
+    produksiLokator: [],
     transaksi: [],
     sto: [],
     users: [],
     auditLog: [],
     docTemplates: [],
     filters: {
+      dashTab: 'mesin',
       invQ: '',
       invPrefix: '',
       invLok: '',
@@ -50,6 +52,7 @@ window.WMS_APP = (function () {
       prodQ: '',
       prodSumber: '',
       prodJenis: '',
+      prodLok: '',
       prodCurr: '',
       trxTab: 'Pemasukan',
       masterTab: 'bc',
@@ -237,6 +240,7 @@ window.WMS_APP = (function () {
       mesin: state.mesin,
       produksiPl: state.produksiPl,
       produksiItem: state.produksiItem,
+      produksiLokator: state.produksiLokator,
       transaksi: state.transaksi,
       sto: state.sto,
       docTemplates: state.docTemplates
@@ -309,6 +313,7 @@ window.WMS_APP = (function () {
     state.mesin = d.mesin || [];
     state.produksiPl = d.produksiPl || [];
     state.produksiItem = d.produksiItem || [];
+    state.produksiLokator = d.produksiLokator || [];
     state.transaksi = d.transaksi || [];
     state.sto = d.sto || [];
     state.docTemplates = d.docTemplates || [];
@@ -454,6 +459,18 @@ window.WMS_APP = (function () {
   }
 
   function renderDashboard(main) {
+    const dashTab = state.filters.dashTab === 'produksi' ? 'produksi' : 'mesin';
+    const dashTabsHtml = `
+      <div class="tabs" role="tablist" style="margin-bottom:16px;">
+        <button type="button" role="tab" class="tab-btn ${dashTab === 'mesin' ? 'active' : ''}" data-dt="mesin">${escapeHtml(I18N.t('dashTabMesin'))}</button>
+        <button type="button" role="tab" class="tab-btn ${dashTab === 'produksi' ? 'active' : ''}" data-dt="produksi">${escapeHtml(I18N.t('dashTabProduksi'))}</button>
+      </div>
+    `;
+    if (dashTab === 'produksi') {
+      renderDashboardProduksi(main, dashTabsHtml);
+      return;
+    }
+
     let totalUnit = 0, totalAktif = 0, totalRusak = 0, totalSolo = 0, totalTidakDipakai = 0;
     let bc23Usd = 0, bc23Idr = 0, bc23Count = 0;
     let bc40Idr = 0, bc40Count = 0;
@@ -548,6 +565,8 @@ window.WMS_APP = (function () {
         </div>
       </div>
 
+      ${dashTabsHtml}
+
       <section class="kpi-grid" aria-label="Ringkasan statistik">
         <div class="kpi-card"><span class="kpi-label">${escapeHtml(I18N.t('totalUnit'))}</span><span class="kpi-value">${totalUnit}</span></div>
         <div class="kpi-card"><span class="kpi-label">${escapeHtml(I18N.t('lokatorAktif'))}</span><span class="kpi-value">${lokAktif}</span></div>
@@ -635,10 +654,157 @@ window.WMS_APP = (function () {
       window.WMS_CHARTS.assetCompare(document.getElementById('chart-aset'), bc23Count, bc23Usd, bc23Idr, bc40Count, bc40Idr);
     }
 
+    main.querySelectorAll('[data-dt]').forEach(el => el.addEventListener('click', () => {
+      state.filters.dashTab = el.dataset.dt;
+      renderDashboard(main);
+    }));
     main.querySelectorAll('[data-go]').forEach(el => el.addEventListener('click', () => navigate(el.dataset.go)));
     main.querySelectorAll('[data-trx]').forEach(el => el.addEventListener('click', () => {
       state.filters.trxTab = el.dataset.trx;
       navigate('transaksi');
+    }));
+  }
+
+  function renderDashboardProduksi(main, dashTabsHtml) {
+    const showPrice = canSeePrices();
+    const pls = state.produksiPl;
+    const items = state.produksiItem;
+    const totalInv = pls.length;
+    const totalItems = items.length;
+    let totalQty = 0, storableCount = 0, consumablesCount = 0, scrapCount = 0;
+    let importCount = 0, lokalCount = 0;
+    const perLok = {};
+    const totalsByCurr = { IDR: 0, USD: 0, RMB: 0 };
+
+    pls.forEach(pl => {
+      const q = Number(pl.total_qty) || 0;
+      totalQty += q;
+      if (pl.jenis_inventori === 'Consumables Product') consumablesCount++;
+      else storableCount++;
+      if (pl.sumber === 'Lokal') lokalCount++;
+      else importCount++;
+      const lokKey = String(pl.lokator || '').trim() || '-';
+      perLok[lokKey] = (perLok[lokKey] || 0) + (q || 1);
+      if (showPrice) {
+        const c = String(pl.mata_uang || 'IDR').toUpperCase();
+        if (totalsByCurr[c] !== undefined) totalsByCurr[c] += Number(pl.total_harga) || 0;
+      }
+    });
+    items.forEach(it => {
+      if (it.status_item === 'Scrap') scrapCount++;
+    });
+
+    const priceSection = showPrice ? `
+      <section class="price-gate-box" aria-label="Valuasi produksi">
+        <div class="price-gate-head">
+          <span>${escapeHtml(I18N.t('valuasiProdTitle'))}</span>
+          <span class="pill pill-lock">${escapeHtml(I18N.t('ownerManagerOnly'))}</span>
+        </div>
+        <div class="form-grid form-grid-3">
+          <div class="price-bucket">
+            <span class="kpi-label">IDR (Rp)</span>
+            <div class="kpi-value" style="font-size:clamp(18px,2.2vw,24px);">${escapeHtml(formatCurrency(totalsByCurr.IDR, 'IDR'))}</div>
+          </div>
+          <div class="price-bucket">
+            <span class="kpi-label">USD ($)</span>
+            <div class="kpi-value" style="font-size:clamp(18px,2.2vw,24px);">${escapeHtml(formatCurrency(totalsByCurr.USD, 'USD'))}</div>
+          </div>
+          <div class="price-bucket">
+            <span class="kpi-label">RMB (¥)</span>
+            <div class="kpi-value" style="font-size:clamp(18px,2.2vw,24px);">${escapeHtml(formatCurrency(totalsByCurr.RMB, 'RMB'))}</div>
+          </div>
+        </div>
+      </section>
+    ` : `<div class="notice-banner notice-info">${escapeHtml(I18N.t('hargaDisembunyikan'))}</div>`;
+
+    const recentRows = pls.slice(-8).reverse().map(pl => `
+      <tr>
+        <td class="tabular"><strong style="color:#2563eb;">${escapeHtml(pl.no_packing_list)}</strong></td>
+        <td class="tabular">${escapeHtml(pl.tanggal_pl || '-')}</td>
+        <td><span class="pill ${pl.sumber === 'Import' ? 'pill-bc23' : 'pill-bc40'}">${escapeHtml(pl.sumber === 'Import' ? I18N.t('optImport') : I18N.t('optLokal'))}</span></td>
+        <td>${escapeHtml(pl.lokator || '-')}</td>
+        <td>${escapeHtml(pl.supplier || '-')}</td>
+        <td>${statusPill(pl.status_pl || 'Aktif')}</td>
+        <td class="tabular"><strong>${escapeHtml(pl.total_qty || 0)}</strong></td>
+        <td><button type="button" class="btn btn-secondary btn-sm" data-dp-detail="${escapeAttr(pl.id_pl)}">${escapeHtml(I18N.t('detailBtn'))}</button></td>
+      </tr>
+    `).join('');
+
+    main.innerHTML = `
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">${escapeHtml(I18N.t('navDashboard'))}</h1>
+          <p class="page-desc">${escapeHtml(I18N.t('prodDesc'))}</p>
+        </div>
+        <div class="page-actions">
+          <button type="button" class="btn btn-primary" data-go="produksi">${escapeHtml(I18N.t('navProduksi'))}</button>
+        </div>
+      </div>
+
+      ${dashTabsHtml}
+
+      <section class="kpi-grid" aria-label="Ringkasan statistik produksi">
+        <div class="kpi-card"><span class="kpi-label">${escapeHtml(I18N.t('totalInvoice'))}</span><span class="kpi-value">${totalInv}</span></div>
+        <div class="kpi-card"><span class="kpi-label">${escapeHtml(I18N.t('totalItemProd'))}</span><span class="kpi-value">${totalItems}</span></div>
+        <div class="kpi-card"><span class="kpi-label">${escapeHtml(I18N.t('totalQtyProd'))}</span><span class="kpi-value">${totalQty}</span></div>
+        <div class="kpi-card"><span class="kpi-label">${escapeHtml(I18N.t('optStorable'))}</span><span class="kpi-value">${storableCount}</span></div>
+        <div class="kpi-card kpi-amber"><span class="kpi-label">${escapeHtml(I18N.t('optConsumables'))}</span><span class="kpi-value">${consumablesCount}</span></div>
+        <div class="kpi-card kpi-danger"><span class="kpi-label">${escapeHtml(I18N.t('totalScrap'))}</span><span class="kpi-value">${scrapCount}</span></div>
+      </section>
+
+      ${priceSection}
+
+      <div class="chart-grid">
+        <section class="card">
+          <div class="card-header"><h2 class="card-title">${escapeHtml(I18N.t('chartProdLokTitle'))}</h2></div>
+          <div id="chart-prod-lok" class="chart-wrap"></div>
+        </section>
+        <section class="card">
+          <div class="card-header"><h2 class="card-title">${escapeHtml(I18N.t('chartProdSumberTitle'))}</h2></div>
+          <div id="chart-prod-sumber" class="chart-wrap"></div>
+        </section>
+      </div>
+
+      <section class="card">
+        <div class="card-header">
+          <h2 class="card-title">${escapeHtml(I18N.t('recentInvoice'))}</h2>
+          <button type="button" class="btn btn-secondary btn-sm" data-go="produksi">${escapeHtml(I18N.t('seeAllProduksi'))}</button>
+        </div>
+        ${recentRows ? `
+          <div class="table-wrap"><table class="compact-table">
+            <thead>
+              <tr>
+                <th>${escapeHtml(I18N.t('noPl'))}</th>
+                <th>${escapeHtml(I18N.t('tglPl'))}</th>
+                <th>${escapeHtml(I18N.t('sumberLabel'))}</th>
+                <th>${escapeHtml(I18N.t('lokator'))}</th>
+                <th>${escapeHtml(I18N.t('supplierLabel'))}</th>
+                <th>${escapeHtml(I18N.t('status'))}</th>
+                <th>${escapeHtml(I18N.t('qty'))}</th>
+                <th>${escapeHtml(I18N.t('aksi'))}</th>
+              </tr>
+            </thead>
+            <tbody>${recentRows}</tbody>
+          </table></div>
+        ` : `<div class="empty-state"><h3>${escapeHtml(I18N.t('emptyProdTitle'))}</h3><p>${escapeHtml(I18N.t('emptyProdDesc'))}</p></div>`}
+      </section>
+    `;
+
+    const lokItems = Object.keys(perLok).sort().map(k => ({ label: k, qty: perLok[k], kategori: 'Produksi' }));
+    window.WMS_CHARTS.barLocators(document.getElementById('chart-prod-lok'), lokItems, { empty: I18N.t('emptyProdTitle') });
+    window.WMS_CHARTS.barLocators(document.getElementById('chart-prod-sumber'), [
+      { label: I18N.t('optImport'), qty: importCount, kategori: 'Produksi' },
+      { label: I18N.t('optLokal'), qty: lokalCount, kategori: 'Eksternal' }
+    ], { empty: I18N.t('emptyProdTitle') });
+
+    main.querySelectorAll('[data-dt]').forEach(el => el.addEventListener('click', () => {
+      state.filters.dashTab = el.dataset.dt;
+      renderDashboard(main);
+    }));
+    main.querySelectorAll('[data-go]').forEach(el => el.addEventListener('click', () => navigate(el.dataset.go)));
+    main.querySelectorAll('[data-dp-detail]').forEach(btn => btn.addEventListener('click', () => {
+      const pl = state.produksiPl.find(x => x.id_pl === btn.dataset.dpDetail);
+      if (pl) openProduksiDetail(pl);
     }));
   }
 
@@ -1494,16 +1660,27 @@ window.WMS_APP = (function () {
     return sym + n.toLocaleString(loc, { minimumFractionDigits: 0, maximumFractionDigits: 4 });
   }
 
+  function allProduksiLokatorNames() {
+    const uniq = [];
+    const fromMaster = state.produksiLokator.map(x => String(x.nama_lokator || '').trim()).filter(Boolean);
+    const fromPl = state.produksiPl.map(x => String(x.lokator || '').trim()).filter(Boolean);
+    [...fromMaster, ...fromPl].forEach(n => {
+      if (n && !uniq.some(x => x.toLowerCase() === n.toLowerCase())) uniq.push(n);
+    });
+    return uniq.sort((a, b) => a.localeCompare(b));
+  }
+
   function filteredProduksiPl() {
     const q = state.filters.prodQ.trim().toLowerCase();
     return state.produksiPl.filter(pl => {
       if (state.filters.prodSumber && pl.sumber !== state.filters.prodSumber) return false;
       if (state.filters.prodJenis && pl.jenis_inventori !== state.filters.prodJenis) return false;
+      if (state.filters.prodLok && String(pl.lokator || '').trim().toLowerCase() !== state.filters.prodLok.toLowerCase()) return false;
       if (state.filters.prodCurr && String(pl.mata_uang || '').toUpperCase() !== state.filters.prodCurr) return false;
       if (!q) return true;
       const items = state.produksiItem.filter(it => it.id_pl === pl.id_pl);
-      const itemHay = items.map(it => [it.kode_barang, it.nama_barang, it.deskripsi, it.deskripsi_zh].join(' ')).join(' ');
-      const hay = [pl.no_packing_list, pl.no_container_truck, pl.supplier, pl.sumber, pl.jenis_inventori, itemHay].join(' ').toLowerCase();
+      const itemHay = items.map(it => [it.kode_barang, it.nama_barang, it.nama_barang_zh].join(' ')).join(' ');
+      const hay = [pl.no_packing_list, pl.no_container_truck, pl.supplier, pl.lokator, pl.sumber, pl.jenis_inventori, itemHay].join(' ').toLowerCase();
       return hay.includes(q);
     });
   }
@@ -1531,7 +1708,7 @@ window.WMS_APP = (function () {
                   <div class="m-card-info">
                     <div class="m-card-title"><span class="tabular" style="color:#64748b;">#${idx + 1}</span> · ${escapeHtml(pl.no_packing_list)}</div>
                     <div class="m-card-sub">${escapeHtml(pl.tanggal_pl || '-')} · ${escapeHtml(pl.no_container_truck || '-')}</div>
-                    <div class="m-card-sub">${escapeHtml(pl.supplier || '-')} · ${escapeHtml(pl.jenis_inventori || '-')}</div>
+                    <div class="m-card-sub">${escapeHtml(pl.supplier || '-')} · ${escapeHtml(pl.lokator || '-')} · ${escapeHtml(pl.jenis_inventori === 'Storable Product' ? I18N.t('optStorable') : I18N.t('optConsumables'))}</div>
                     ${showPrice ? `<div class="m-card-sub"><strong>${escapeHtml(formatCurrency(pl.total_harga, pl.mata_uang))}</strong></div>` : ''}
                   </div>
                   <span class="pill ${pl.sumber === 'Import' ? 'pill-bc23' : 'pill-bc40'}">${escapeHtml(pl.sumber || '-')}</span>
@@ -1557,6 +1734,7 @@ window.WMS_APP = (function () {
               <th>${escapeHtml(I18N.t('noContainer'))}</th>
               <th>${escapeHtml(I18N.t('sumberLabel'))}</th>
               <th>${escapeHtml(I18N.t('supplierLabel'))}</th>
+              <th>${escapeHtml(I18N.t('lokator'))}</th>
               <th>${escapeHtml(I18N.t('jenisInvProd'))}</th>
               <th>${escapeHtml(I18N.t('itemQtyLabel'))}</th>
               <th>${escapeHtml(I18N.t('status'))}</th>
@@ -1575,6 +1753,7 @@ window.WMS_APP = (function () {
                   <td class="tabular">${escapeHtml(pl.no_container_truck || '-')}</td>
                   <td><span class="pill ${pl.sumber === 'Import' ? 'pill-bc23' : 'pill-bc40'}">${escapeHtml(pl.sumber === 'Import' ? I18N.t('optImport') : I18N.t('optLokal'))}</span></td>
                   <td>${escapeHtml(pl.supplier || '-')}</td>
+                  <td>${escapeHtml(pl.lokator || '-')}</td>
                   <td><span class="pill ${pl.jenis_inventori === 'Storable Product' ? 'pill-aktif' : 'pill-solo'}">${escapeHtml(pl.jenis_inventori === 'Storable Product' ? I18N.t('optStorable') : I18N.t('optConsumables'))}</span></td>
                   <td class="tabular"><strong>${countItems}</strong> / <strong>${escapeHtml(pl.total_qty || 0)}</strong></td>
                   <td>${statusPill(pl.status_pl || 'Aktif')}</td>
@@ -1605,10 +1784,17 @@ window.WMS_APP = (function () {
         </div>
 
         <section class="card">
-          <div class="form-grid ${showPrice ? 'form-grid-4' : 'form-grid-3'}">
+          <div class="form-grid ${showPrice ? 'form-grid-5' : 'form-grid-4'}">
             <div class="field-group" style="margin:0;">
               <label for="prod-q">${escapeHtml(I18N.t('cari'))}</label>
               <input id="prod-q" type="search" value="${escapeAttr(state.filters.prodQ)}" placeholder="${escapeAttr(I18N.t('prodSearchPlaceholder'))}">
+            </div>
+            <div class="field-group" style="margin:0;">
+              <label for="prod-lok">${escapeHtml(I18N.t('lokator'))}</label>
+              <select id="prod-lok">
+                <option value="">${escapeHtml(I18N.t('optAllLokProd'))}</option>
+                ${allProduksiLokatorNames().map(n => `<option value="${escapeAttr(n)}" ${state.filters.prodLok === n ? 'selected' : ''}>${escapeHtml(n)}</option>`).join('')}
+              </select>
             </div>
             <div class="field-group" style="margin:0;">
               <label for="prod-sumber">${escapeHtml(I18N.t('sumberLabel'))}</label>
@@ -1673,13 +1859,15 @@ window.WMS_APP = (function () {
       clearTimeout(_qt);
       _qt = setTimeout(refresh, 180);
     });
+    document.getElementById('prod-lok').addEventListener('change', e => { state.filters.prodLok = e.target.value; refresh(); });
     document.getElementById('prod-sumber').addEventListener('change', e => { state.filters.prodSumber = e.target.value; refresh(); });
     document.getElementById('prod-jenis').addEventListener('change', e => { state.filters.prodJenis = e.target.value; refresh(); });
     const currEl = document.getElementById('prod-curr');
     if (currEl) currEl.addEventListener('change', e => { state.filters.prodCurr = e.target.value; refresh(); });
     document.getElementById('btn-prod-reset').addEventListener('click', () => {
-      state.filters.prodQ = ''; state.filters.prodSumber = ''; state.filters.prodJenis = ''; state.filters.prodCurr = '';
+      state.filters.prodQ = ''; state.filters.prodLok = ''; state.filters.prodSumber = ''; state.filters.prodJenis = ''; state.filters.prodCurr = '';
       document.getElementById('prod-q').value = '';
+      document.getElementById('prod-lok').value = '';
       document.getElementById('prod-sumber').value = '';
       document.getElementById('prod-jenis').value = '';
       if (currEl) currEl.value = '';
@@ -1739,6 +1927,7 @@ window.WMS_APP = (function () {
             <div><div style="color:#64748b;font-size:11px;">${escapeHtml(I18N.t('noContainer'))}</div><strong class="tabular">${escapeHtml(pl.no_container_truck || '-')}</strong></div>
             <div><div style="color:#64748b;font-size:11px;">${escapeHtml(I18N.t('sumberLabel'))}</div><span class="pill ${pl.sumber === 'Import' ? 'pill-bc23' : 'pill-bc40'}">${escapeHtml(pl.sumber === 'Import' ? I18N.t('optImport') : I18N.t('optLokal'))}</span></div>
             <div><div style="color:#64748b;font-size:11px;">${escapeHtml(I18N.t('supplierLabel'))}</div><strong>${escapeHtml(pl.supplier || '-')}</strong></div>
+            <div><div style="color:#64748b;font-size:11px;">${escapeHtml(I18N.t('lokator'))}</div><strong>${escapeHtml(pl.lokator || '-')}</strong></div>
             <div><div style="color:#64748b;font-size:11px;">${escapeHtml(I18N.t('jenisInvProd'))}</div><span class="pill ${pl.jenis_inventori === 'Storable Product' ? 'pill-aktif' : 'pill-solo'}">${escapeHtml(pl.jenis_inventori === 'Storable Product' ? I18N.t('optStorable') : I18N.t('optConsumables'))}</span></div>
             ${showPrice ? `
               <div><div style="color:#64748b;font-size:11px;">${escapeHtml(I18N.t('noAju'))}</div><strong class="tabular">${escapeHtml(pl.no_aju || '-')}</strong></div>
@@ -1952,6 +2141,16 @@ window.WMS_APP = (function () {
                 <option value="Consumables Product" ${pl.jenis_inventori === 'Consumables Product' ? 'selected' : ''}>${escapeHtml(I18N.t('optConsumables'))}</option>
               </select>
             </div>
+            <div class="field-group" style="margin:0;grid-column:1 / -1;">
+              <label for="pl-lok">${escapeHtml(I18N.t('lokator'))}</label>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <input id="pl-lok" type="text" list="pl-lok-list" style="flex:1;min-width:180px;" value="${escapeAttr(pl.lokator || '')}" placeholder="Ketik atau pilih lokator...">
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-pl-lok-save">${escapeHtml(I18N.t('saveLokBtn'))}</button>
+                <button type="button" class="btn btn-danger-outline btn-sm" id="btn-pl-lok-del">${escapeHtml(I18N.t('delLokBtn'))}</button>
+              </div>
+              <datalist id="pl-lok-list"></datalist>
+              <span class="pl-zh-hint">${escapeHtml(I18N.t('prodLokHint'))}</span>
+            </div>
             ${showPrice ? `
               <div class="field-group" style="margin:0;">
                 <label for="pl-curr">${escapeHtml(I18N.t('mataUangLabel'))} *</label>
@@ -2121,6 +2320,56 @@ window.WMS_APP = (function () {
         supInp.value = sVal === 'Lokal' ? 'Macro Fai' : 'JIAXING TIANXI LUGGAGE CO.,LTD';
       }
     });
+    const plLokInp = document.getElementById('pl-lok');
+    const plLokList = document.getElementById('pl-lok-list');
+    const refreshLokDatalist = () => {
+      if (!plLokList) return;
+      plLokList.innerHTML = allProduksiLokatorNames().map(n => `<option value="${escapeAttr(n)}"></option>`).join('');
+    };
+    refreshLokDatalist();
+
+    document.getElementById('btn-pl-lok-save').addEventListener('click', async () => {
+      const nama = plLokInp.value.trim();
+      if (!nama) { toast('Ketik nama lokator terlebih dahulu.', 'warning'); return; }
+      if (state.produksiLokator.some(x => String(x.nama_lokator || '').trim().toLowerCase() === nama.toLowerCase())) {
+        toast('Lokator sudah ada di daftar dropdown.', 'info');
+        return;
+      }
+      if (state.preview) {
+        state.produksiLokator.push({ id_lok: 'PLOK-' + Date.now(), nama_lokator: nama });
+        refreshLokDatalist();
+        toast('Lokator disimpan ke dropdown (pratinjau).', 'success');
+        return;
+      }
+      const res = await API.call('saveProduksiLokator', { nama_lokator: nama });
+      if (!res.success) { toast(res.message || 'Gagal menyimpan lokator.', 'error'); return; }
+      if (res.data && res.data.lokator && !res.data.exists) {
+        state.produksiLokator.push(res.data.lokator);
+        persistSwrState();
+      }
+      refreshLokDatalist();
+      toast(res.message || 'Lokator disimpan ke dropdown.', 'success');
+    });
+
+    document.getElementById('btn-pl-lok-del').addEventListener('click', async () => {
+      const nama = plLokInp.value.trim();
+      if (!nama) { toast('Pilih atau ketik nama lokator yang ingin dihapus.', 'warning'); return; }
+      if (state.preview) {
+        state.produksiLokator = state.produksiLokator.filter(x => String(x.nama_lokator || '').trim().toLowerCase() !== nama.toLowerCase());
+        plLokInp.value = '';
+        refreshLokDatalist();
+        toast('Lokator dihapus dari dropdown (pratinjau).', 'success');
+        return;
+      }
+      const res = await API.call('deleteProduksiLokator', { nama_lokator: nama });
+      if (!res.success) { toast(res.message || 'Gagal menghapus lokator.', 'error'); return; }
+      state.produksiLokator = state.produksiLokator.filter(x => String(x.nama_lokator || '').trim().toLowerCase() !== nama.toLowerCase());
+      persistSwrState();
+      plLokInp.value = '';
+      refreshLokDatalist();
+      toast(res.message || 'Lokator dihapus dari dropdown.', 'success');
+    });
+
     if (currSel) currSel.addEventListener('change', syncTotal);
     document.getElementById('pl-cancel').addEventListener('click', closeModal);
 
@@ -2171,6 +2420,7 @@ window.WMS_APP = (function () {
           sumber: document.getElementById('pl-sumber').value,
           supplier: document.getElementById('pl-sup').value.trim(),
           jenis_inventori: document.getElementById('pl-jenis').value,
+          lokator: document.getElementById('pl-lok') ? document.getElementById('pl-lok').value.trim() : '',
           mata_uang: currSel ? currSel.value : 'IDR',
           no_aju: document.getElementById('pl-aju') ? document.getElementById('pl-aju').value.trim() : '',
           tanggal_daftar: document.getElementById('pl-tgl-daftar') ? document.getElementById('pl-tgl-daftar').value : '',
@@ -2219,6 +2469,9 @@ window.WMS_APP = (function () {
         } else {
           state.produksiPl.push(savedPl);
           state.produksiItem = state.produksiItem.concat(savedItems);
+        }
+        if (payload.lokator && !state.produksiLokator.some(x => String(x.nama_lokator || '').trim().toLowerCase() === payload.lokator.toLowerCase())) {
+          state.produksiLokator.push({ id_lok: 'PLOK-' + Date.now(), nama_lokator: payload.lokator });
         }
         persistSwrState();
         toast(res.message || 'Packing List tersimpan.', 'success');
