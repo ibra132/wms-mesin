@@ -373,11 +373,15 @@ window.WMS_APP = (function () {
   function statusPill(status) {
     const cls = status === 'Rusak'
       ? 'pill-rusak'
-      : status === 'Di Solo'
-        ? 'pill-solo'
-        : status === 'Tidak Dipakai'
-          ? 'pill-nonaktif'
-          : 'pill-aktif';
+      : status === 'Scrap'
+        ? 'pill-scrap'
+        : status === 'Scrap Sebagian' || status === 'Dijual ke Supplier'
+          ? 'pill-dijual'
+          : status === 'Di Solo'
+            ? 'pill-solo'
+            : status === 'Tidak Dipakai'
+              ? 'pill-nonaktif'
+              : 'pill-aktif';
     return `<span class="pill ${cls}">${escapeHtml(I18N.statusLabel(status))}</span>`;
   }
 
@@ -971,19 +975,20 @@ window.WMS_APP = (function () {
           <div class="field-group" style="margin:0;">
             <label for="inv-status">${escapeHtml(I18N.t('status'))}</label>
             <select id="inv-status">
-              <option value="">Semua Status</option>
-              <option value="Aktif" ${state.filters.invStatus === 'Aktif' ? 'selected' : ''}>Aktif</option>
-              <option value="Rusak" ${state.filters.invStatus === 'Rusak' ? 'selected' : ''}>Rusak</option>
-              <option value="Di Solo" ${state.filters.invStatus === 'Di Solo' ? 'selected' : ''}>Di Solo</option>
-              <option value="Tidak Dipakai" ${state.filters.invStatus === 'Tidak Dipakai' ? 'selected' : ''}>Tidak Dipakai</option>
+              <option value="">${escapeHtml(I18N.t('optAllStatus'))}</option>
+              <option value="Aktif" ${state.filters.invStatus === 'Aktif' ? 'selected' : ''}>${escapeHtml(I18N.t('statusAktif'))}</option>
+              <option value="Rusak" ${state.filters.invStatus === 'Rusak' ? 'selected' : ''}>${escapeHtml(I18N.t('statusRusak'))}</option>
+              <option value="Di Solo" ${state.filters.invStatus === 'Di Solo' ? 'selected' : ''}>${escapeHtml(I18N.t('statusSolo'))}</option>
+              <option value="Tidak Dipakai" ${state.filters.invStatus === 'Tidak Dipakai' ? 'selected' : ''}>${escapeHtml(I18N.t('statusTidakDipakai'))}</option>
+              <option value="Dijual ke Supplier" ${state.filters.invStatus === 'Dijual ke Supplier' ? 'selected' : ''}>${escapeHtml(I18N.t('statusDijual'))}</option>
             </select>
           </div>
           <div class="field-group" style="margin:0;">
             <label for="inv-bc">${escapeHtml(I18N.t('dokBc'))}</label>
             <select id="inv-bc">
-              <option value="">Semua BC</option>
-              <option value="BC 2.3" ${state.filters.invBc === 'BC 2.3' ? 'selected' : ''}>BC 2.3 (Import)</option>
-              <option value="BC 4.0" ${state.filters.invBc === 'BC 4.0' ? 'selected' : ''}>BC 4.0 (Lokal)</option>
+              <option value="">${escapeHtml(I18N.t('optAllBc'))}</option>
+              <option value="BC 2.3" ${state.filters.invBc === 'BC 2.3' ? 'selected' : ''}>BC 2.3 (${escapeHtml(I18N.t('optImport'))})</option>
+              <option value="BC 4.0" ${state.filters.invBc === 'BC 4.0' ? 'selected' : ''}>BC 4.0 (${escapeHtml(I18N.t('optLokal'))})</option>
             </select>
           </div>
         </div>
@@ -1554,6 +1559,7 @@ window.WMS_APP = (function () {
               <th>${escapeHtml(I18N.t('supplierLabel'))}</th>
               <th>${escapeHtml(I18N.t('jenisInvProd'))}</th>
               <th>Item / QTY</th>
+              <th>${escapeHtml(I18N.t('status'))}</th>
               ${showPrice ? `<th>${escapeHtml(I18N.t('totalFinal'))}</th>` : ''}
               <th>${escapeHtml(I18N.t('aksi'))}</th>
             </tr>
@@ -1571,6 +1577,7 @@ window.WMS_APP = (function () {
                   <td>${escapeHtml(pl.supplier || '-')}</td>
                   <td><span class="pill ${pl.jenis_inventori === 'Storable Product' ? 'pill-aktif' : 'pill-solo'}">${escapeHtml(pl.jenis_inventori || '-')}</span></td>
                   <td class="tabular"><strong>${countItems}</strong> item / <strong>${escapeHtml(pl.total_qty || 0)}</strong> qty</td>
+                  <td>${statusPill(pl.status_pl || 'Aktif')}</td>
                   ${showPrice ? `<td class="tabular"><span class="pill pill-nonaktif" style="margin-right:4px;font-size:10px;">${escapeHtml(pl.mata_uang || 'IDR')}</span><strong>${escapeHtml(formatCurrency(pl.total_harga, pl.mata_uang))}</strong></td>` : ''}
                   <td><button type="button" class="btn btn-secondary btn-sm" data-pl-detail="${escapeAttr(pl.id_pl)}">Detail</button></td>
                 </tr>`;
@@ -1601,29 +1608,29 @@ window.WMS_APP = (function () {
           <div class="form-grid ${showPrice ? 'form-grid-4' : 'form-grid-3'}">
             <div class="field-group" style="margin:0;">
               <label for="prod-q">${escapeHtml(I18N.t('cari'))}</label>
-              <input id="prod-q" type="search" value="${escapeAttr(state.filters.prodQ)}" placeholder="No. PL, Container, Supplier, Kode...">
+              <input id="prod-q" type="search" value="${escapeAttr(state.filters.prodQ)}" placeholder="No. Invoice, Container, Supplier, Kode...">
             </div>
             <div class="field-group" style="margin:0;">
               <label for="prod-sumber">${escapeHtml(I18N.t('sumberLabel'))}</label>
               <select id="prod-sumber">
-                <option value="">Semua Sumber</option>
-                <option value="Import" ${state.filters.prodSumber === 'Import' ? 'selected' : ''}>Import</option>
-                <option value="Lokal" ${state.filters.prodSumber === 'Lokal' ? 'selected' : ''}>Lokal</option>
+                <option value="">${escapeHtml(I18N.t('optAllSumber'))}</option>
+                <option value="Import" ${state.filters.prodSumber === 'Import' ? 'selected' : ''}>${escapeHtml(I18N.t('optImport'))}</option>
+                <option value="Lokal" ${state.filters.prodSumber === 'Lokal' ? 'selected' : ''}>${escapeHtml(I18N.t('optLokal'))}</option>
               </select>
             </div>
             <div class="field-group" style="margin:0;">
               <label for="prod-jenis">${escapeHtml(I18N.t('jenisInvProd'))}</label>
               <select id="prod-jenis">
-                <option value="">Semua Jenis</option>
-                <option value="Storable Product" ${state.filters.prodJenis === 'Storable Product' ? 'selected' : ''}>Storable Product</option>
-                <option value="Consumables Product" ${state.filters.prodJenis === 'Consumables Product' ? 'selected' : ''}>Consumables Product</option>
+                <option value="">${escapeHtml(I18N.t('optAllJenis'))}</option>
+                <option value="Storable Product" ${state.filters.prodJenis === 'Storable Product' ? 'selected' : ''}>${escapeHtml(I18N.t('optStorable'))}</option>
+                <option value="Consumables Product" ${state.filters.prodJenis === 'Consumables Product' ? 'selected' : ''}>${escapeHtml(I18N.t('optConsumables'))}</option>
               </select>
             </div>
             ${showPrice ? `
               <div class="field-group" style="margin:0;">
                 <label for="prod-curr">${escapeHtml(I18N.t('mataUangLabel'))}</label>
                 <select id="prod-curr">
-                  <option value="">Semua Mata Uang</option>
+                  <option value="">${escapeHtml(I18N.t('optAllCurr'))}</option>
                   <option value="IDR" ${state.filters.prodCurr === 'IDR' ? 'selected' : ''}>IDR</option>
                   <option value="USD" ${state.filters.prodCurr === 'USD' ? 'selected' : ''}>USD</option>
                   <option value="RMB" ${state.filters.prodCurr === 'RMB' ? 'selected' : ''}>RMB</option>
@@ -1631,7 +1638,7 @@ window.WMS_APP = (function () {
               </div>` : ''}
           </div>
           <div class="filter-footer">
-            <span class="filter-count tabular" id="prod-count">Menampilkan ${list.length} dari ${state.produksiPl.length} Packing List</span>
+            <span class="filter-count tabular" id="prod-count">Menampilkan ${list.length} dari ${state.produksiPl.length} Invoice</span>
             <button type="button" class="btn btn-ghost btn-sm" id="btn-prod-reset">${escapeHtml(I18N.t('resetFilter'))}</button>
           </div>
         </section>
@@ -1655,7 +1662,7 @@ window.WMS_APP = (function () {
 
     const refresh = () => {
       const next = filteredProduksiPl();
-      if (countEl) countEl.textContent = `Menampilkan ${next.length} dari ${state.produksiPl.length} Packing List`;
+      if (countEl) countEl.textContent = `Menampilkan ${next.length} dari ${state.produksiPl.length} Invoice`;
       if (resultsEl) resultsEl.innerHTML = renderProduksiResultsHtml(next, showPrice);
       bindActions();
     };
@@ -1732,7 +1739,7 @@ window.WMS_APP = (function () {
             <div><div style="color:#64748b;font-size:11px;">${escapeHtml(I18N.t('noContainer'))}</div><strong class="tabular">${escapeHtml(pl.no_container_truck || '-')}</strong></div>
             <div><div style="color:#64748b;font-size:11px;">${escapeHtml(I18N.t('sumberLabel'))}</div><span class="pill ${pl.sumber === 'Import' ? 'pill-bc23' : 'pill-bc40'}">${escapeHtml(pl.sumber || '-')}</span></div>
             <div><div style="color:#64748b;font-size:11px;">${escapeHtml(I18N.t('supplierLabel'))}</div><strong>${escapeHtml(pl.supplier || '-')}</strong></div>
-            <div><div style="color:#64748b;font-size:11px;">${escapeHtml(I18N.t('jenisInvProd'))}</div><span class="pill ${pl.jenis_inventori === 'Storable Product' ? 'pill-aktif' : 'pill-solo'}">${escapeHtml(pl.jenis_inventori || '-')}</span></div>
+            <div><div style="color:#64748b;font-size:11px;">${escapeHtml(I18N.t('jenisInvProd'))}</div><span class="pill ${pl.jenis_inventori === 'Storable Product' ? 'pill-aktif' : 'pill-solo'}">${escapeHtml(pl.jenis_inventori === 'Storable Product' ? I18N.t('optStorable') : I18N.t('optConsumables'))}</span></div>
           </div>
         </div>
 
@@ -1747,6 +1754,7 @@ window.WMS_APP = (function () {
                 <th>${escapeHtml(I18N.t('deskripsiLabel'))}</th>
                 <th>Kemasan</th>
                 <th>${escapeHtml(I18N.t('qty'))}</th>
+                <th>${escapeHtml(I18N.t('status'))}</th>
                 ${showPrice ? `<th>${escapeHtml(I18N.t('hargaSatuan'))}</th><th>${escapeHtml(I18N.t('hargaPenyerahan'))}</th>` : ''}
               </tr>
             </thead>
@@ -1760,12 +1768,14 @@ window.WMS_APP = (function () {
                   <td>
                     <div>${escapeHtml(it.deskripsi || '-')}</div>
                     ${it.deskripsi_zh ? `<div style="font-size:11px;color:#475569;margin-top:2px;">${escapeHtml(it.deskripsi_zh)}</div>` : ''}
+                    ${it.scrap_alasan ? `<div style="font-size:11px;color:#991b1b;margin-top:2px;">Scrap: ${escapeHtml(it.scrap_qty || it.qty)} (${escapeHtml(it.scrap_tanggal || '-')}) - ${escapeHtml(it.scrap_alasan)}</div>` : ''}
                   </td>
                   <td class="tabular">${escapeHtml(it.jumlah_kemasan || 0)} ${escapeHtml(it.satuan_kemasan || '')}</td>
                   <td class="tabular"><strong>${escapeHtml(it.qty || 0)}</strong></td>
+                  <td>${statusPill(it.status_item || 'Aktif')}</td>
                   ${showPrice ? `<td class="tabular">${escapeHtml(formatCurrency(it.harga_satuan, curr))}</td><td class="tabular"><strong>${escapeHtml(formatCurrency(it.harga_penyerahan, curr))}</strong></td>` : ''}
                 </tr>
-              `).join('') || `<tr><td colspan="${showPrice ? 9 : 7}">Belum ada item barang.</td></tr>`}
+              `).join('') || `<tr><td colspan="${showPrice ? 10 : 8}">Belum ada item barang.</td></tr>`}
             </tbody>
           </table>
         </div>
@@ -1777,12 +1787,13 @@ window.WMS_APP = (function () {
           </div>` : ''}
 
         <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin-top:16px;">
-          <div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
             ${showPrice ? `<button type="button" class="btn btn-danger-outline btn-sm" id="pl-det-del">Hapus</button>` : ''}
+            ${pl.jenis_inventori === 'Storable Product' && items.length ? `<button type="button" class="btn btn-danger btn-sm" id="pl-det-scrap">${escapeHtml(I18N.t('pengembalianRusak'))}</button>` : ''}
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button type="button" class="btn btn-secondary btn-sm" id="pl-det-dup">Duplikat</button>
-            <button type="button" class="btn btn-primary btn-sm" id="pl-det-edit">Edit Packing List</button>
+            <button type="button" class="btn btn-primary btn-sm" id="pl-det-edit">${escapeHtml(I18N.t('editPl'))}</button>
           </div>
         </div>
       </div>
@@ -1790,8 +1801,83 @@ window.WMS_APP = (function () {
 
     document.getElementById('pl-det-edit').addEventListener('click', () => openProduksiForm(pl));
     document.getElementById('pl-det-dup').addEventListener('click', () => openProduksiForm(pl, { isDuplicate: true }));
+    const scrapBtn = document.getElementById('pl-det-scrap');
+    if (scrapBtn) scrapBtn.addEventListener('click', () => openProduksiScrapForm(pl, items));
     const delBtn = document.getElementById('pl-det-del');
     if (delBtn) delBtn.addEventListener('click', () => confirmDeleteProduksiPl(pl));
+  }
+
+  function openProduksiScrapForm(pl, items) {
+    openModal(I18N.t('pengembalianRusak'), `
+      <form id="form-pl-scrap">
+        <div class="notice-banner notice-error">
+          <span>Barang yang dikembalikan rusak akan diubah statusnya menjadi <strong>Scrap</strong>.</span>
+        </div>
+        <div class="form-grid form-grid-2">
+          <div class="field-group">
+            <label for="sc-item">Barang *</label>
+            <select id="sc-item" required>
+              ${items.map(it => `<option value="${escapeAttr(it.id_item)}" data-qty="${escapeAttr(it.qty || 0)}">${escapeHtml(it.kode_barang)} · ${escapeHtml(it.nama_barang)} (QTY: ${escapeHtml(it.qty || 0)} · ${escapeHtml(I18N.statusLabel(it.status_item || 'Aktif'))})</option>`).join('')}
+            </select>
+          </div>
+          <div class="field-group">
+            <label for="sc-tgl">${escapeHtml(I18N.t('tglPengembalian'))} *</label>
+            <input id="sc-tgl" type="date" required value="${new Date().toISOString().slice(0, 10)}">
+          </div>
+          <div class="field-group">
+            <label for="sc-qty">${escapeHtml(I18N.t('qtyRusak'))} *</label>
+            <input id="sc-qty" type="text" inputmode="decimal" class="tabular" required value="${escapeAttr(items[0] ? (items[0].qty || 1) : 1)}">
+          </div>
+        </div>
+        <div class="field-group">
+          <label for="sc-alasan">${escapeHtml(I18N.t('alasanRusak'))}</label>
+          <textarea id="sc-alasan" placeholder="Tuliskan kondisi/alasan kerusakan..."></textarea>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button type="button" class="btn btn-secondary" id="sc-cancel">${escapeHtml(I18N.t('batal'))}</button>
+          <button type="submit" class="btn btn-danger" id="sc-submit">Simpan sebagai Scrap</button>
+        </div>
+      </form>
+    `);
+    const itemSel = document.getElementById('sc-item');
+    const qtyInp = document.getElementById('sc-qty');
+    itemSel.addEventListener('change', () => {
+      const opt = itemSel.options[itemSel.selectedIndex];
+      if (opt && opt.dataset.qty) qtyInp.value = opt.dataset.qty;
+    });
+    document.getElementById('sc-cancel').addEventListener('click', () => openProduksiDetail(pl));
+    document.getElementById('form-pl-scrap').addEventListener('submit', async e => {
+      e.preventDefault();
+      const idItem = itemSel.value;
+      const scrapQty = parsePriceInput(qtyInp.value);
+      const scrapTanggal = document.getElementById('sc-tgl').value;
+      const scrapAlasan = document.getElementById('sc-alasan').value.trim();
+      if (!idItem || isNaN(scrapQty) || scrapQty <= 0) {
+        toast('Pilih barang dan isi QTY rusak (> 0).', 'error');
+        return;
+      }
+      const btn = document.getElementById('sc-submit');
+      btn.disabled = true;
+      if (state.preview) {
+        const it = state.produksiItem.find(x => x.id_item === idItem);
+        if (it) { it.status_item = 'Scrap'; it.scrap_qty = scrapQty; it.scrap_tanggal = scrapTanggal; it.scrap_alasan = scrapAlasan; }
+        const sibs = state.produksiItem.filter(x => x.id_pl === pl.id_pl);
+        const sc = sibs.filter(x => x.status_item === 'Scrap').length;
+        pl.status_pl = sc === sibs.length ? 'Scrap' : 'Scrap Sebagian';
+        toast('Status barang diubah menjadi Scrap (pratinjau).', 'success');
+        openProduksiDetail(pl);
+        return;
+      }
+      const res = await API.call('saveProduksiScrap', { id_pl: pl.id_pl, id_item: idItem, scrap_qty: scrapQty, scrap_tanggal: scrapTanggal, scrap_alasan: scrapAlasan });
+      btn.disabled = false;
+      if (!res.success) { toast(res.message || 'Gagal menyimpan status Scrap.', 'error'); return; }
+      const it = state.produksiItem.find(x => x.id_item === idItem);
+      if (it) { it.status_item = 'Scrap'; it.scrap_qty = scrapQty; it.scrap_tanggal = scrapTanggal; it.scrap_alasan = scrapAlasan; }
+      pl.status_pl = (res.data && res.data.status_pl) || pl.status_pl;
+      persistSwrState();
+      toast(res.message || 'Status barang berhasil diubah menjadi Scrap.', 'success');
+      openProduksiDetail(pl);
+    });
   }
 
   function openProduksiForm(existing, opts) {
@@ -1816,12 +1902,22 @@ window.WMS_APP = (function () {
       jumlah_kemasan: '', satuan_kemasan: '', qty: '', harga_satuan: 0, harga_penyerahan: ''
     }];
 
-    const modalTitle = isDuplicate ? 'Duplikat Packing List' : (isEdit ? I18N.t('editPl') : I18N.t('tambahPl'));
+    const modalTitle = isDuplicate ? 'Duplikat Invoice' : (isEdit ? I18N.t('editPl') : I18N.t('tambahPl'));
+    const buildSupplierOptions = (sumberVal) => {
+      const defaults = sumberVal === 'Lokal' ? ['Macro Fai'] : ['JIAXING TIANXI LUGGAGE CO.,LTD'];
+      const fromMaster = state.supplier.map(s => String(s.nama_supplier || '').trim()).filter(Boolean);
+      const fromPl = state.produksiPl.map(p => String(p.supplier || '').trim()).filter(Boolean);
+      const uniq = [];
+      [...defaults, 'Macro Fai', 'JIAXING TIANXI LUGGAGE CO.,LTD', ...fromMaster, ...fromPl].forEach(name => {
+        if (name && !uniq.some(x => x.toLowerCase() === name.toLowerCase())) uniq.push(name);
+      });
+      return uniq.map(n => `<option value="${escapeAttr(n)}"></option>`).join('');
+    };
 
     openModal(modalTitle, `
       <form id="form-pl">
         <div class="card" style="background:#f8fafc;margin-bottom:14px;">
-          <div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:10px;">Informasi Packing List</div>
+          <div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:10px;">${escapeHtml(I18N.t('infoInvoice'))}</div>
           <div class="form-grid form-grid-3">
             <div class="field-group" style="margin:0;">
               <label for="pl-no">${escapeHtml(I18N.t('noPl'))} *</label>
@@ -1838,19 +1934,21 @@ window.WMS_APP = (function () {
             <div class="field-group" style="margin:0;">
               <label for="pl-sumber">${escapeHtml(I18N.t('sumberLabel'))} *</label>
               <select id="pl-sumber" required>
-                <option value="Import" ${(pl.sumber || 'Import') === 'Import' ? 'selected' : ''}>Import</option>
-                <option value="Lokal" ${pl.sumber === 'Lokal' ? 'selected' : ''}>Lokal</option>
+                <option value="Import" ${(pl.sumber || 'Import') === 'Import' ? 'selected' : ''}>${escapeHtml(I18N.t('optImport'))}</option>
+                <option value="Lokal" ${pl.sumber === 'Lokal' ? 'selected' : ''}>${escapeHtml(I18N.t('optLokal'))}</option>
               </select>
             </div>
             <div class="field-group" style="margin:0;">
               <label for="pl-sup">${escapeHtml(I18N.t('supplierLabel'))}</label>
-              <input id="pl-sup" type="text" value="${escapeAttr(pl.supplier || '')}">
+              <input id="pl-sup" type="text" list="pl-sup-list" value="${escapeAttr(pl.supplier || ((pl.sumber || 'Import') === 'Lokal' ? 'Macro Fai' : 'JIAXING TIANXI LUGGAGE CO.,LTD'))}">
+              <datalist id="pl-sup-list">${buildSupplierOptions(pl.sumber || 'Import')}</datalist>
+              <span class="pl-zh-hint">${escapeHtml(I18N.t('supplierHint'))}</span>
             </div>
             <div class="field-group" style="margin:0;">
               <label for="pl-jenis">${escapeHtml(I18N.t('jenisInvProd'))} *</label>
               <select id="pl-jenis" required>
-                <option value="Storable Product" ${(pl.jenis_inventori || 'Storable Product') === 'Storable Product' ? 'selected' : ''}>Storable Product</option>
-                <option value="Consumables Product" ${pl.jenis_inventori === 'Consumables Product' ? 'selected' : ''}>Consumables Product</option>
+                <option value="Storable Product" ${(pl.jenis_inventori || 'Storable Product') === 'Storable Product' ? 'selected' : ''}>${escapeHtml(I18N.t('optStorable'))}</option>
+                <option value="Consumables Product" ${pl.jenis_inventori === 'Consumables Product' ? 'selected' : ''}>${escapeHtml(I18N.t('optConsumables'))}</option>
               </select>
             </div>
             ${showPrice ? `
@@ -1866,7 +1964,7 @@ window.WMS_APP = (function () {
         </div>
 
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-          <strong style="font-size:13px;color:#0f172a;">Daftar Barang (${draftItems.length})</strong>
+          <strong style="font-size:13px;color:#0f172a;">${escapeHtml(I18N.t('daftarBarang'))} (${draftItems.length})</strong>
           <button type="button" class="btn btn-secondary btn-sm" id="btn-pl-add-row">+ ${escapeHtml(I18N.t('tambahBaris'))}</button>
         </div>
 
@@ -2008,6 +2106,15 @@ window.WMS_APP = (function () {
         jumlah_kemasan: '', satuan_kemasan: '', qty: '', harga_satuan: 0, harga_penyerahan: ''
       });
       renderRows();
+    });
+    document.getElementById('pl-sumber').addEventListener('change', e => {
+      const sVal = e.target.value;
+      const dl = document.getElementById('pl-sup-list');
+      if (dl) dl.innerHTML = buildSupplierOptions(sVal);
+      const supInp = document.getElementById('pl-sup');
+      if (supInp && (!supInp.value.trim() || supInp.value === 'Macro Fai' || supInp.value === 'JIAXING TIANXI LUGGAGE CO.,LTD')) {
+        supInp.value = sVal === 'Lokal' ? 'Macro Fai' : 'JIAXING TIANXI LUGGAGE CO.,LTD';
+      }
     });
     if (currSel) currSel.addEventListener('change', syncTotal);
     document.getElementById('pl-cancel').addEventListener('click', closeModal);
@@ -2180,6 +2287,7 @@ window.WMS_APP = (function () {
       { id: 'Pengeluaran', label: I18N.t('pengeluaran'), cls: '' },
       { id: 'Pindah Lokasi', label: I18N.t('pindahLokasi'), cls: '' },
       { id: 'Ke Solo', label: I18N.t('keSolo'), cls: 'tab-amber' },
+      { id: 'Pindah ke Bengkel', label: I18N.t('keBengkel'), cls: 'tab-amber' },
       { id: 'Pindah ke Rusak', label: I18N.t('keRusak'), cls: 'tab-danger' },
       { id: 'Pindah ke Tidak Dipakai', label: I18N.t('keTidakDipakai'), cls: 'tab-muted' }
     ];
@@ -2187,12 +2295,13 @@ window.WMS_APP = (function () {
     const isRusak = active === 'Pindah ke Rusak';
     const isSolo = active === 'Ke Solo';
     const isTidakDipakai = active === 'Pindah ke Tidak Dipakai';
+    const isBengkel = active === 'Pindah ke Bengkel';
 
     main.innerHTML = `
       <div class="page-header">
         <div>
           <h1 class="page-title">${escapeHtml(I18N.t('navTransaksi'))}</h1>
-          <p class="page-desc">Catat pemasukan, pengeluaran, pindah lokator, mutasi ke Solo, Rusak, dan Tidak Dipakai.</p>
+          <p class="page-desc">Catat pemasukan, pengeluaran, pindah lokator, mutasi ke Solo, Bengkel, Rusak, dan Tidak Dipakai.</p>
         </div>
       </div>
 
@@ -2206,7 +2315,7 @@ window.WMS_APP = (function () {
             <div class="field-group">
               <label for="trx-mesin">Pilih Mesin *</label>
               <select id="trx-mesin" required>
-                <option value="">-- Pilih mesin --</option>
+                <option value="">${escapeHtml(I18N.t('pilihMesin'))}</option>
                 ${state.mesin.map(m => `<option value="${escapeAttr(m.id_mesin)}">${escapeHtml(m.kode_barang)} · ${escapeHtml(m.sn_internal)} (Stok: ${m.qty} · ${escapeHtml(lokLabel(m.lokator_id))})</option>`).join('')}
               </select>
             </div>
@@ -2223,8 +2332,31 @@ window.WMS_APP = (function () {
                 <label for="trx-tujuan">Lokator Tujuan *</label>
                 <select id="trx-tujuan" required>${state.lokator.map(l => `<option value="${escapeAttr(l.lokator_id)}">${escapeHtml(I18N.lokatorName(l))}</option>`).join('')}</select>
               </div>` : isSolo ? `<div class="field-group"><label>Lokator Tujuan</label><input type="text" value="Solo (Eksternal)" disabled></div>`
-              : isRusak ? `<div class="field-group"><label>Status Tujuan</label><input type="text" value="Rusak (lokator tetap)" disabled></div>`
-              : isTidakDipakai ? `<div class="field-group"><label>Status Tujuan</label><input type="text" value="Tidak Dipakai (lokator tetap)" disabled></div>` : ''}
+              : isRusak ? `<div class="field-group"><label>Status Tujuan</label><input type="text" value="${escapeAttr(I18N.t('statusRusak') + ' (' + I18N.t('lokatorTetap') + ')')}" disabled></div>`
+              : isTidakDipakai ? `<div class="field-group"><label>Status Tujuan</label><input type="text" value="${escapeAttr(I18N.t('statusTidakDipakai') + ' (' + I18N.t('lokatorTetap') + ')')}" disabled></div>`
+              : isBengkel ? `
+                <div class="field-group">
+                  <label for="trx-bengkel-opsi">${escapeHtml(I18N.t('bengkelOpsiLabel'))}</label>
+                  <select id="trx-bengkel-opsi" required>
+                    <option value="rusak">${escapeHtml(I18N.t('bengkelRusak'))}</option>
+                    <option value="kembali">${escapeHtml(I18N.t('bengkelKembali'))}</option>
+                  </select>
+                </div>` : ''}
+            ${isBengkel ? `
+              <div class="field-group" id="trx-bengkel-jual-wrap" style="grid-column:1 / -1;">
+                <label style="display:inline-flex;align-items:center;gap:8px;font-weight:600;">
+                  <input id="trx-jual-sup" type="checkbox">
+                  <span>${escapeHtml(I18N.t('jualKeSupplier'))}</span>
+                </label>
+                <div id="trx-pembeli-wrap" style="margin-top:8px;" hidden>
+                  <label for="trx-pembeli">${escapeHtml(I18N.t('namaPembeli'))}</label>
+                  <input id="trx-pembeli" type="text" placeholder="Contoh: Macro Fai / Nama Supplier">
+                </div>
+              </div>
+              <div class="field-group" id="trx-bengkel-lok-wrap" hidden>
+                <label for="trx-tujuan">Lokator Tujuan *</label>
+                <select id="trx-tujuan">${state.lokator.map(l => `<option value="${escapeAttr(l.lokator_id)}">${escapeHtml(I18N.lokatorName(l))}</option>`).join('')}</select>
+              </div>` : ''}
             ${active === 'Pemasukan' ? `
               <div class="field-group">
                 <label for="trx-bc">Dokumen Aju / BC</label>
@@ -2240,7 +2372,7 @@ window.WMS_APP = (function () {
             <textarea id="trx-ket" placeholder="Tulis keterangan transaksi..."></textarea>
           </div>
           <div style="display:flex;justify-content:flex-end;gap:8px;">
-            <button type="submit" class="btn ${isRusak ? 'btn-danger' : isTidakDipakai ? 'btn-dark' : 'btn-primary'}">Simpan ${escapeHtml(active)}</button>
+            <button type="submit" class="btn ${isRusak ? 'btn-danger' : isTidakDipakai ? 'btn-dark' : 'btn-primary'}">${escapeHtml(I18N.t('simpan'))}</button>
           </div>
         </form>
       </section>
@@ -2250,6 +2382,23 @@ window.WMS_APP = (function () {
       state.filters.trxTab = btn.dataset.tt;
       renderTransaksi(main);
     }));
+
+    if (isBengkel) {
+      const opsiEl = document.getElementById('trx-bengkel-opsi');
+      const jualWrap = document.getElementById('trx-bengkel-jual-wrap');
+      const lokWrap = document.getElementById('trx-bengkel-lok-wrap');
+      const jualChk = document.getElementById('trx-jual-sup');
+      const pembeliWrap = document.getElementById('trx-pembeli-wrap');
+      opsiEl.addEventListener('change', () => {
+        const isKembali = opsiEl.value === 'kembali';
+        jualWrap.hidden = isKembali;
+        lokWrap.hidden = !isKembali;
+        if (isKembali) { jualChk.checked = false; pembeliWrap.hidden = true; }
+      });
+      jualChk.addEventListener('change', () => {
+        pembeliWrap.hidden = !jualChk.checked;
+      });
+    }
 
     document.getElementById('form-trx').addEventListener('submit', async e => {
       e.preventDefault();
@@ -2262,14 +2411,24 @@ window.WMS_APP = (function () {
         return;
       }
 
+      const opsiBengkel = document.getElementById('trx-bengkel-opsi') ? document.getElementById('trx-bengkel-opsi').value : 'rusak';
+      const jualKeSup = document.getElementById('trx-jual-sup') ? document.getElementById('trx-jual-sup').checked : false;
+      const pembeliNama = document.getElementById('trx-pembeli') ? document.getElementById('trx-pembeli').value.trim() : '';
+      let ketText = document.getElementById('trx-ket').value.trim();
+      if (isBengkel && jualKeSup && pembeliNama) {
+        ketText = (ketText ? ketText + ' | ' : '') + 'Dijual ke: ' + pembeliNama;
+      }
+
       const payload = {
         jenis_transaksi: active,
         id_mesin: idMesin,
         tanggal: document.getElementById('trx-tgl').value,
         qty,
         lokator_tujuan: document.getElementById('trx-tujuan') ? document.getElementById('trx-tujuan').value : (isSolo ? 'LOK-SLO' : target.lokator_id),
+        opsi_bengkel: opsiBengkel,
+        jual_ke_supplier: jualKeSup,
         id_dokumen_bc: document.getElementById('trx-bc') ? document.getElementById('trx-bc').value.trim() : '',
-        keterangan: document.getElementById('trx-ket').value.trim()
+        keterangan: ketText
       };
 
       const fileInp = document.getElementById('trx-foto');
@@ -2287,6 +2446,11 @@ window.WMS_APP = (function () {
         else if (active === 'Pengeluaran') { target.qty -= qty; }
         else if (isRusak) { target.status_kondisi = 'Rusak'; }
         else if (isTidakDipakai) { target.status_kondisi = 'Tidak Dipakai'; }
+        else if (isBengkel) {
+          if (opsiBengkel === 'kembali') { target.lokator_id = payload.lokator_tujuan; target.status_kondisi = 'Aktif'; }
+          else if (jualKeSup) { target.qty = Math.max(0, target.qty - qty); target.status_kondisi = 'Dijual ke Supplier'; }
+          else { target.status_kondisi = 'Rusak'; }
+        }
         else { target.lokator_id = payload.lokator_tujuan; target.status_kondisi = isSolo ? 'Di Solo' : 'Aktif'; }
         state.transaksi.unshift({
           id_transaksi: 'TRX-' + Date.now().toString().slice(-5),
@@ -2386,9 +2550,9 @@ window.WMS_APP = (function () {
           <div class="field-group">
             <label for="sto-kondisi">Kondisi Fisik</label>
             <select id="sto-kondisi">
-              <option value="Aktif">Aktif</option>
-              <option value="Rusak">Rusak</option>
-              <option value="Tidak Dipakai">Tidak Dipakai</option>
+              <option value="Aktif">${escapeHtml(I18N.t('statusAktif'))}</option>
+              <option value="Rusak">${escapeHtml(I18N.t('statusRusak'))}</option>
+              <option value="Tidak Dipakai">${escapeHtml(I18N.t('statusTidakDipakai'))}</option>
             </select>
           </div>
         </div>

@@ -700,6 +700,8 @@ input:focus, select:focus, textarea:focus {
 .pill-rusak { background: var(--red-tint); color: var(--red-text); }
 .pill-solo { background: var(--amber-tint); color: var(--amber-text); }
 .pill-nonaktif { background: #e2e8f0; color: #334155; }
+.pill-scrap { background: #fecaca; color: #7f1d1d; }
+.pill-dijual { background: #fde68a; color: #78350f; }
 .pill-bc23 { background: var(--blue-tint); color: var(--blue-text); }
 .pill-bc40 { background: var(--surface-low); color: var(--text-sec); }
 .pill-lock { background: var(--amber-tint); color: var(--amber-text); }
@@ -1075,6 +1077,7 @@ tbody tr:hover { background: #f8fafc; }
   background: #f8fafc;
   padding: 12px;
 }
+.pl-item-card .form-grid { align-items: end; }
 .pl-item-head {
   display: flex;
   align-items: center;
