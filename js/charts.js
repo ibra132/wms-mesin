@@ -8,7 +8,7 @@ window.WMS_CHARTS = {
     }
     const max = Math.max(1, ...items.map(i => i.qty));
     const rows = items.map(item => {
-      const pct = Math.max(2, Math.round((item.qty / max) * 100));
+      const pct = item.qty > 0 ? Math.max(2, Math.round((item.qty / max) * 100)) : 0;
       const color = item.kategori === 'Rusak' ? '#dc2626' : item.kategori === 'Eksternal' ? '#d97706' : '#2563eb';
       return `
         <div style="display:grid;grid-template-columns:120px 1fr 48px;align-items:center;gap:8px;margin-bottom:8px;">

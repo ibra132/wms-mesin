@@ -588,9 +588,8 @@ window.WMS_APP = (function () {
     `;
 
     const lokChartItems = state.lokator
-      .map(l => ({ label: I18N.lokatorName(l), qty: perLok[l.lokator_id] || 0, kategori: l.kategori }))
-      .filter(i => i.qty > 0 || i.kategori === 'Rusak' || i.kategori === 'Eksternal')
-      .slice(0, 12);
+      .filter(l => String(l.aktif).toUpperCase() !== 'FALSE' || (perLok[l.lokator_id] || 0) > 0)
+      .map(l => ({ label: I18N.lokatorName(l), qty: perLok[l.lokator_id] || 0, kategori: l.kategori }));
 
     window.WMS_CHARTS.barLocators(document.getElementById('chart-lokator'), lokChartItems, { empty: 'Belum ada stok mesin per lokator.' });
     window.WMS_CHARTS.donutStatus(document.getElementById('chart-status'), totalAktif, totalRusak, totalSolo, {
