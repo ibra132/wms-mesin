@@ -993,7 +993,7 @@ window.WMS_APP = (function () {
           </div>
         </div>
         <div class="filter-footer">
-          <span class="filter-count tabular" id="inv-count">Menampilkan ${list.length} dari ${state.mesin.length} data mesin</span>
+          <span class="filter-count tabular" id="inv-count">${escapeHtml(I18N.t('showingMesin').replace('{n}', list.length).replace('{t}', state.mesin.length))}</span>
           <button type="button" class="btn btn-ghost btn-sm" id="btn-inv-reset">${escapeHtml(I18N.t('resetFilter'))}</button>
         </div>
         </section>
@@ -1017,7 +1017,7 @@ window.WMS_APP = (function () {
 
     const refreshResults = () => {
       const next = filteredMesin();
-      if (countEl) countEl.textContent = `Menampilkan ${next.length} dari ${state.mesin.length} data mesin`;
+      if (countEl) countEl.textContent = I18N.t('showingMesin').replace('{n}', next.length).replace('{t}', state.mesin.length);
       if (resultsEl) resultsEl.innerHTML = renderInventoriResultsHtml(next, showPrice);
       bindResultActions();
     };
@@ -1558,7 +1558,7 @@ window.WMS_APP = (function () {
               <th>${escapeHtml(I18N.t('sumberLabel'))}</th>
               <th>${escapeHtml(I18N.t('supplierLabel'))}</th>
               <th>${escapeHtml(I18N.t('jenisInvProd'))}</th>
-              <th>Item / QTY</th>
+              <th>${escapeHtml(I18N.t('itemQtyLabel'))}</th>
               <th>${escapeHtml(I18N.t('status'))}</th>
               ${showPrice ? `<th>${escapeHtml(I18N.t('totalFinal'))}</th>` : ''}
               <th>${escapeHtml(I18N.t('aksi'))}</th>
@@ -1573,13 +1573,13 @@ window.WMS_APP = (function () {
                   <td class="tabular"><strong style="color:#2563eb;">${escapeHtml(pl.no_packing_list)}</strong></td>
                   <td class="tabular">${escapeHtml(pl.tanggal_pl || '-')}</td>
                   <td class="tabular">${escapeHtml(pl.no_container_truck || '-')}</td>
-                  <td><span class="pill ${pl.sumber === 'Import' ? 'pill-bc23' : 'pill-bc40'}">${escapeHtml(pl.sumber || '-')}</span></td>
+                  <td><span class="pill ${pl.sumber === 'Import' ? 'pill-bc23' : 'pill-bc40'}">${escapeHtml(pl.sumber === 'Import' ? I18N.t('optImport') : I18N.t('optLokal'))}</span></td>
                   <td>${escapeHtml(pl.supplier || '-')}</td>
-                  <td><span class="pill ${pl.jenis_inventori === 'Storable Product' ? 'pill-aktif' : 'pill-solo'}">${escapeHtml(pl.jenis_inventori || '-')}</span></td>
-                  <td class="tabular"><strong>${countItems}</strong> item / <strong>${escapeHtml(pl.total_qty || 0)}</strong> qty</td>
+                  <td><span class="pill ${pl.jenis_inventori === 'Storable Product' ? 'pill-aktif' : 'pill-solo'}">${escapeHtml(pl.jenis_inventori === 'Storable Product' ? I18N.t('optStorable') : I18N.t('optConsumables'))}</span></td>
+                  <td class="tabular"><strong>${countItems}</strong> / <strong>${escapeHtml(pl.total_qty || 0)}</strong></td>
                   <td>${statusPill(pl.status_pl || 'Aktif')}</td>
                   ${showPrice ? `<td class="tabular"><span class="pill pill-nonaktif" style="margin-right:4px;font-size:10px;">${escapeHtml(pl.mata_uang || 'IDR')}</span><strong>${escapeHtml(formatCurrency(pl.total_harga, pl.mata_uang))}</strong></td>` : ''}
-                  <td><button type="button" class="btn btn-secondary btn-sm" data-pl-detail="${escapeAttr(pl.id_pl)}">Detail</button></td>
+                  <td><button type="button" class="btn btn-secondary btn-sm" data-pl-detail="${escapeAttr(pl.id_pl)}">${escapeHtml(I18N.t('detailBtn'))}</button></td>
                 </tr>`;
             }).join('')}
           </tbody>
@@ -1608,7 +1608,7 @@ window.WMS_APP = (function () {
           <div class="form-grid ${showPrice ? 'form-grid-4' : 'form-grid-3'}">
             <div class="field-group" style="margin:0;">
               <label for="prod-q">${escapeHtml(I18N.t('cari'))}</label>
-              <input id="prod-q" type="search" value="${escapeAttr(state.filters.prodQ)}" placeholder="No. Invoice, Container, Supplier, Kode...">
+              <input id="prod-q" type="search" value="${escapeAttr(state.filters.prodQ)}" placeholder="${escapeAttr(I18N.t('prodSearchPlaceholder'))}">
             </div>
             <div class="field-group" style="margin:0;">
               <label for="prod-sumber">${escapeHtml(I18N.t('sumberLabel'))}</label>
@@ -1638,7 +1638,7 @@ window.WMS_APP = (function () {
               </div>` : ''}
           </div>
           <div class="filter-footer">
-            <span class="filter-count tabular" id="prod-count">Menampilkan ${list.length} dari ${state.produksiPl.length} Invoice</span>
+            <span class="filter-count tabular" id="prod-count">${escapeHtml(I18N.t('showingInvoice').replace('{n}', list.length).replace('{t}', state.produksiPl.length))}</span>
             <button type="button" class="btn btn-ghost btn-sm" id="btn-prod-reset">${escapeHtml(I18N.t('resetFilter'))}</button>
           </div>
         </section>
@@ -1662,7 +1662,7 @@ window.WMS_APP = (function () {
 
     const refresh = () => {
       const next = filteredProduksiPl();
-      if (countEl) countEl.textContent = `Menampilkan ${next.length} dari ${state.produksiPl.length} Invoice`;
+      if (countEl) countEl.textContent = I18N.t('showingInvoice').replace('{n}', next.length).replace('{t}', state.produksiPl.length);
       if (resultsEl) resultsEl.innerHTML = renderProduksiResultsHtml(next, showPrice);
       bindActions();
     };
@@ -1695,11 +1695,11 @@ window.WMS_APP = (function () {
     const pls = filteredProduksiPl();
     if (!pls.length) { toast('Tidak ada data Packing List untuk diunduh.', 'warning'); return; }
     const header = [
-      'No', 'No Packing List', 'Tanggal', 'No Container / Truck', 'Sumber', 'Supplier', 'Jenis Inventori',
-      ...(showPrice ? ['Mata Uang'] : []),
-      'Kode Barang', 'Nama Barang', 'Dimensi', 'Deskripsi', 'Deskripsi Mandarin',
-      'Jumlah Kemasan', 'Satuan Kemasan', 'Qty',
-      ...(showPrice ? ['Harga Satuan', 'Harga Penyerahan', 'Total Final PL'] : [])
+      'No', 'No Invoice', 'Tanggal Invoice', 'No Container / Truck', 'Sumber', 'Supplier', 'Jenis Inventori',
+      ...(showPrice ? ['Mata Uang', 'No Aju', 'Tanggal Daftar'] : []),
+      'Kode Barang', 'Nama Barang', 'Nama Barang Mandarin', 'Dimensi',
+      'Jumlah Kemasan', 'Satuan Kemasan', 'Qty', 'Status',
+      ...(showPrice ? ['Harga Satuan', 'Harga Penyerahan', 'Total Final Invoice'] : [])
     ];
     const rows = [header];
     let n = 1;
@@ -1709,9 +1709,9 @@ window.WMS_APP = (function () {
       source.forEach(it => {
         rows.push([
           n++, pl.no_packing_list || '', pl.tanggal_pl || '', pl.no_container_truck || '', pl.sumber || '', pl.supplier || '', pl.jenis_inventori || '',
-          ...(showPrice ? [pl.mata_uang || 'IDR'] : []),
-          it.kode_barang || '', it.nama_barang || '', it.dimensi || '', it.deskripsi || '', it.deskripsi_zh || '',
-          it.jumlah_kemasan || 0, it.satuan_kemasan || '', it.qty || 0,
+          ...(showPrice ? [pl.mata_uang || 'IDR', pl.no_aju || '', pl.tanggal_daftar || ''] : []),
+          it.kode_barang || '', it.nama_barang || '', it.nama_barang_zh || '', it.dimensi || '',
+          it.jumlah_kemasan || 0, it.satuan_kemasan || '', it.qty || 0, it.status_item || 'Aktif',
           ...(showPrice ? [it.harga_satuan || 0, it.harga_penyerahan || 0, pl.total_harga || 0] : [])
         ]);
       });
@@ -1730,16 +1730,19 @@ window.WMS_APP = (function () {
     const showPrice = canSeePrices();
     const items = state.produksiItem.filter(it => it.id_pl === pl.id_pl).sort((a, b) => (Number(a.urutan) || 0) - (Number(b.urutan) || 0));
     const curr = pl.mata_uang || 'IDR';
-    openModal(`Detail Packing List: ${pl.no_packing_list}`, `
+    openModal(`${I18N.t('detailInvoiceTitle')}: ${pl.no_packing_list}`, `
       <div>
         <div class="card" style="background:#f8fafc;margin-bottom:14px;">
           <div class="form-grid form-grid-3" style="font-size:13px;">
             <div><div style="color:#64748b;font-size:11px;">${escapeHtml(I18N.t('noPl'))}</div><strong class="tabular">${escapeHtml(pl.no_packing_list)}</strong></div>
             <div><div style="color:#64748b;font-size:11px;">${escapeHtml(I18N.t('tglPl'))}</div><strong class="tabular">${escapeHtml(pl.tanggal_pl || '-')}</strong></div>
             <div><div style="color:#64748b;font-size:11px;">${escapeHtml(I18N.t('noContainer'))}</div><strong class="tabular">${escapeHtml(pl.no_container_truck || '-')}</strong></div>
-            <div><div style="color:#64748b;font-size:11px;">${escapeHtml(I18N.t('sumberLabel'))}</div><span class="pill ${pl.sumber === 'Import' ? 'pill-bc23' : 'pill-bc40'}">${escapeHtml(pl.sumber || '-')}</span></div>
+            <div><div style="color:#64748b;font-size:11px;">${escapeHtml(I18N.t('sumberLabel'))}</div><span class="pill ${pl.sumber === 'Import' ? 'pill-bc23' : 'pill-bc40'}">${escapeHtml(pl.sumber === 'Import' ? I18N.t('optImport') : I18N.t('optLokal'))}</span></div>
             <div><div style="color:#64748b;font-size:11px;">${escapeHtml(I18N.t('supplierLabel'))}</div><strong>${escapeHtml(pl.supplier || '-')}</strong></div>
             <div><div style="color:#64748b;font-size:11px;">${escapeHtml(I18N.t('jenisInvProd'))}</div><span class="pill ${pl.jenis_inventori === 'Storable Product' ? 'pill-aktif' : 'pill-solo'}">${escapeHtml(pl.jenis_inventori === 'Storable Product' ? I18N.t('optStorable') : I18N.t('optConsumables'))}</span></div>
+            ${showPrice ? `
+              <div><div style="color:#64748b;font-size:11px;">${escapeHtml(I18N.t('noAju'))}</div><strong class="tabular">${escapeHtml(pl.no_aju || '-')}</strong></div>
+              <div><div style="color:#64748b;font-size:11px;">${escapeHtml(I18N.t('tglDaftar'))}</div><strong class="tabular">${escapeHtml(pl.tanggal_daftar || '-')}</strong></div>` : ''}
           </div>
         </div>
 
@@ -1751,8 +1754,7 @@ window.WMS_APP = (function () {
                 <th>${escapeHtml(I18N.t('kodeBarang'))}</th>
                 <th>${escapeHtml(I18N.t('namaBarang'))}</th>
                 <th>${escapeHtml(I18N.t('dimensiLabel'))}</th>
-                <th>${escapeHtml(I18N.t('deskripsiLabel'))}</th>
-                <th>Kemasan</th>
+                <th>${escapeHtml(I18N.t('kemasanLabel'))}</th>
                 <th>${escapeHtml(I18N.t('qty'))}</th>
                 <th>${escapeHtml(I18N.t('status'))}</th>
                 ${showPrice ? `<th>${escapeHtml(I18N.t('hargaSatuan'))}</th><th>${escapeHtml(I18N.t('hargaPenyerahan'))}</th>` : ''}
@@ -1763,19 +1765,18 @@ window.WMS_APP = (function () {
                 <tr>
                   <td class="tabular">${idx + 1}</td>
                   <td class="tabular"><strong>${escapeHtml(it.kode_barang)}</strong></td>
-                  <td>${escapeHtml(it.nama_barang)}</td>
-                  <td>${escapeHtml(it.dimensi || '-')}</td>
                   <td>
-                    <div>${escapeHtml(it.deskripsi || '-')}</div>
-                    ${it.deskripsi_zh ? `<div style="font-size:11px;color:#475569;margin-top:2px;">${escapeHtml(it.deskripsi_zh)}</div>` : ''}
+                    <div><strong>${escapeHtml(it.nama_barang)}</strong></div>
+                    ${it.nama_barang_zh ? `<div style="font-size:11px;color:#475569;margin-top:2px;">${escapeHtml(it.nama_barang_zh)}</div>` : ''}
                     ${it.scrap_alasan ? `<div style="font-size:11px;color:#991b1b;margin-top:2px;">Scrap: ${escapeHtml(it.scrap_qty || it.qty)} (${escapeHtml(it.scrap_tanggal || '-')}) - ${escapeHtml(it.scrap_alasan)}</div>` : ''}
                   </td>
+                  <td>${escapeHtml(it.dimensi || '-')}</td>
                   <td class="tabular">${escapeHtml(it.jumlah_kemasan || 0)} ${escapeHtml(it.satuan_kemasan || '')}</td>
                   <td class="tabular"><strong>${escapeHtml(it.qty || 0)}</strong></td>
                   <td>${statusPill(it.status_item || 'Aktif')}</td>
                   ${showPrice ? `<td class="tabular">${escapeHtml(formatCurrency(it.harga_satuan, curr))}</td><td class="tabular"><strong>${escapeHtml(formatCurrency(it.harga_penyerahan, curr))}</strong></td>` : ''}
                 </tr>
-              `).join('') || `<tr><td colspan="${showPrice ? 10 : 8}">Belum ada item barang.</td></tr>`}
+              `).join('') || `<tr><td colspan="${showPrice ? 9 : 7}">${escapeHtml(I18N.t('noItemYet'))}</td></tr>`}
             </tbody>
           </table>
         </div>
@@ -1788,11 +1789,11 @@ window.WMS_APP = (function () {
 
         <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin-top:16px;">
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            ${showPrice ? `<button type="button" class="btn btn-danger-outline btn-sm" id="pl-det-del">Hapus</button>` : ''}
+            ${showPrice ? `<button type="button" class="btn btn-danger-outline btn-sm" id="pl-det-del">${escapeHtml(I18N.t('hapusBtn'))}</button>` : ''}
             ${pl.jenis_inventori === 'Storable Product' && items.length ? `<button type="button" class="btn btn-danger btn-sm" id="pl-det-scrap">${escapeHtml(I18N.t('pengembalianRusak'))}</button>` : ''}
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="btn btn-secondary btn-sm" id="pl-det-dup">Duplikat</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="pl-det-dup">${escapeHtml(I18N.t('duplikatBtn'))}</button>
             <button type="button" class="btn btn-primary btn-sm" id="pl-det-edit">${escapeHtml(I18N.t('editPl'))}</button>
           </div>
         </div>
@@ -1811,11 +1812,11 @@ window.WMS_APP = (function () {
     openModal(I18N.t('pengembalianRusak'), `
       <form id="form-pl-scrap">
         <div class="notice-banner notice-error">
-          <span>Barang yang dikembalikan rusak akan diubah statusnya menjadi <strong>Scrap</strong>.</span>
+          <span>${escapeHtml(I18N.t('scrapBanner'))} <strong>${escapeHtml(I18N.t('statusScrap'))}</strong>.</span>
         </div>
         <div class="form-grid form-grid-2">
           <div class="field-group">
-            <label for="sc-item">Barang *</label>
+            <label for="sc-item">${escapeHtml(I18N.t('barangFieldLabel'))} *</label>
             <select id="sc-item" required>
               ${items.map(it => `<option value="${escapeAttr(it.id_item)}" data-qty="${escapeAttr(it.qty || 0)}">${escapeHtml(it.kode_barang)} · ${escapeHtml(it.nama_barang)} (QTY: ${escapeHtml(it.qty || 0)} · ${escapeHtml(I18N.statusLabel(it.status_item || 'Aktif'))})</option>`).join('')}
             </select>
@@ -1835,7 +1836,7 @@ window.WMS_APP = (function () {
         </div>
         <div style="display:flex;justify-content:flex-end;gap:8px;">
           <button type="button" class="btn btn-secondary" id="sc-cancel">${escapeHtml(I18N.t('batal'))}</button>
-          <button type="submit" class="btn btn-danger" id="sc-submit">Simpan sebagai Scrap</button>
+          <button type="submit" class="btn btn-danger" id="sc-submit">${escapeHtml(I18N.t('scrapSaveBtn'))}</button>
         </div>
       </form>
     `);
@@ -1959,6 +1960,14 @@ window.WMS_APP = (function () {
                   <option value="USD" ${pl.mata_uang === 'USD' ? 'selected' : ''}>USD ($)</option>
                   <option value="RMB" ${pl.mata_uang === 'RMB' ? 'selected' : ''}>RMB (¥)</option>
                 </select>
+              </div>
+              <div class="field-group" style="margin:0;">
+                <label for="pl-aju">${escapeHtml(I18N.t('noAju'))}</label>
+                <input id="pl-aju" type="text" value="${escapeAttr(pl.no_aju || '')}">
+              </div>
+              <div class="field-group" style="margin:0;">
+                <label for="pl-tgl-daftar">${escapeHtml(I18N.t('tglDaftar'))}</label>
+                <input id="pl-tgl-daftar" type="date" value="${escapeAttr(pl.tanggal_daftar || '')}">
               </div>` : ''}
           </div>
         </div>
@@ -2011,17 +2020,13 @@ window.WMS_APP = (function () {
       wrap.innerHTML = draftItems.map((it, idx) => `
         <div class="pl-item-card" data-row="${idx}">
           <div class="pl-item-head">
-            <span class="pl-item-num">Barang #${idx + 1}</span>
+            <span class="pl-item-num">${escapeHtml(I18N.t('barangLabel'))} #${idx + 1}</span>
             ${draftItems.length > 1 ? `<button type="button" class="btn btn-danger-outline btn-xs" data-del-row="${idx}">${escapeHtml(I18N.t('hapusBaris'))}</button>` : ''}
           </div>
-          <div class="form-grid form-grid-3">
+          <div class="form-grid form-grid-2">
             <div class="field-group" style="margin:0;">
               <label>${escapeHtml(I18N.t('kodeBarang'))} *</label>
               <input type="text" required data-idx="${idx}" data-field="kode_barang" value="${escapeAttr(it.kode_barang || '')}">
-            </div>
-            <div class="field-group" style="margin:0;">
-              <label>${escapeHtml(I18N.t('namaBarang'))} *</label>
-              <input type="text" required data-idx="${idx}" data-field="nama_barang" value="${escapeAttr(it.nama_barang || '')}">
             </div>
             <div class="field-group" style="margin:0;">
               <label>${escapeHtml(I18N.t('dimensiLabel'))}</label>
@@ -2030,12 +2035,12 @@ window.WMS_APP = (function () {
           </div>
           <div class="form-grid form-grid-2" style="margin-top:10px;">
             <div class="field-group" style="margin:0;">
-              <label>${escapeHtml(I18N.t('deskripsiLabel'))} *</label>
-              <input type="text" required data-idx="${idx}" data-field="deskripsi" value="${escapeAttr(it.deskripsi || '')}">
+              <label>${escapeHtml(I18N.t('namaBarang'))} *</label>
+              <input type="text" required data-idx="${idx}" data-field="nama_barang" value="${escapeAttr(it.nama_barang || '')}">
             </div>
             <div class="field-group" style="margin:0;">
-              <label>${escapeHtml(I18N.t('deskripsiZhLabel'))}</label>
-              <input type="text" data-idx="${idx}" data-field="deskripsi_zh" value="${escapeAttr(it.deskripsi_zh || '')}" placeholder="Otomatis terisi saat selesai mengetik Deskripsi">
+              <label>${escapeHtml(I18N.t('namaBarangZh'))}</label>
+              <input type="text" data-idx="${idx}" data-field="nama_barang_zh" value="${escapeAttr(it.nama_barang_zh || '')}" placeholder="${escapeAttr(I18N.t('autoZhPlaceholder'))}">
             </div>
           </div>
           <div class="form-grid ${showPrice ? 'form-grid-5' : 'form-grid-3'}" style="margin-top:10px;">
@@ -2073,16 +2078,16 @@ window.WMS_APP = (function () {
           draftItems[idx][field] = inp.value;
           if (field === 'qty' || field === 'harga_penyerahan') syncTotal();
         });
-        if (field === 'deskripsi' && !state.preview) {
+        if (field === 'nama_barang' && !state.preview) {
           inp.addEventListener('blur', async () => {
             const val = inp.value.trim();
             if (!val) return;
-            const zhInp = wrap.querySelector(`[data-idx="${idx}"][data-field="deskripsi_zh"]`);
+            const zhInp = wrap.querySelector(`[data-idx="${idx}"][data-field="nama_barang_zh"]`);
             if (!zhInp || zhInp.value.trim()) return;
             try {
               const res = await API.call('translateZh', { text: val });
               if (res && res.success && res.data && res.data.zh && !zhInp.value.trim()) {
-                draftItems[idx].deskripsi_zh = res.data.zh;
+                draftItems[idx].nama_barang_zh = res.data.zh;
                 zhInp.value = res.data.zh;
               }
             } catch (e) {}
@@ -2102,7 +2107,7 @@ window.WMS_APP = (function () {
 
     document.getElementById('btn-pl-add-row').addEventListener('click', () => {
       draftItems.push({
-        id_item: '', kode_barang: '', nama_barang: '', dimensi: '', deskripsi: '', deskripsi_zh: '',
+        id_item: '', kode_barang: '', nama_barang: '', nama_barang_zh: '', dimensi: '', deskripsi: '', deskripsi_zh: '',
         jumlah_kemasan: '', satuan_kemasan: '', qty: '', harga_satuan: 0, harga_penyerahan: ''
       });
       renderRows();
@@ -2135,8 +2140,8 @@ window.WMS_APP = (function () {
           const jmlK = parsePriceInput(it.jumlah_kemasan);
           const qtyN = parsePriceInput(it.qty);
           const hpN = showPrice ? parsePriceInput(it.harga_penyerahan) : 0;
-          if (!String(it.kode_barang || '').trim() || !String(it.nama_barang || '').trim() || !String(it.deskripsi || '').trim() || isNaN(jmlK) || jmlK <= 0 || !String(it.satuan_kemasan || '').trim()) {
-            toast(`Baris #${i + 1}: Kode Barang, Nama Barang, Deskripsi, Jumlah Kemasan, dan Satuan Kemasan wajib diisi.`, 'error');
+          if (!String(it.kode_barang || '').trim() || !String(it.nama_barang || '').trim() || isNaN(jmlK) || jmlK <= 0 || !String(it.satuan_kemasan || '').trim()) {
+            toast(`Baris #${i + 1}: Kode Barang, Nama Barang, Jumlah Kemasan, dan Satuan Kemasan wajib diisi.`, 'error');
             return;
           }
           if (showPrice && (isNaN(hpN) || hpN <= 0)) {
@@ -2147,8 +2152,9 @@ window.WMS_APP = (function () {
             id_item: it.id_item || '',
             kode_barang: String(it.kode_barang).trim().toUpperCase(),
             nama_barang: String(it.nama_barang).trim(),
+            nama_barang_zh: String(it.nama_barang_zh || '').trim(),
             dimensi: String(it.dimensi || '').trim(),
-            deskripsi: String(it.deskripsi).trim(),
+            deskripsi: String(it.deskripsi || '').trim(),
             deskripsi_zh: String(it.deskripsi_zh || '').trim(),
             jumlah_kemasan: jmlK,
             satuan_kemasan: String(it.satuan_kemasan).trim(),
@@ -2166,6 +2172,8 @@ window.WMS_APP = (function () {
           supplier: document.getElementById('pl-sup').value.trim(),
           jenis_inventori: document.getElementById('pl-jenis').value,
           mata_uang: currSel ? currSel.value : 'IDR',
+          no_aju: document.getElementById('pl-aju') ? document.getElementById('pl-aju').value.trim() : '',
+          tanggal_daftar: document.getElementById('pl-tgl-daftar') ? document.getElementById('pl-tgl-daftar').value : '',
           items: payloadItems
         };
 
@@ -2301,7 +2309,7 @@ window.WMS_APP = (function () {
       <div class="page-header">
         <div>
           <h1 class="page-title">${escapeHtml(I18N.t('navTransaksi'))}</h1>
-          <p class="page-desc">Catat pemasukan, pengeluaran, pindah lokator, mutasi ke Solo, Bengkel, Rusak, dan Tidak Dipakai.</p>
+          <p class="page-desc">${escapeHtml(I18N.t('trxDesc'))}</p>
         </div>
       </div>
 
@@ -2313,14 +2321,14 @@ window.WMS_APP = (function () {
         <form id="form-trx">
           <div class="form-grid form-grid-2">
             <div class="field-group">
-              <label for="trx-mesin">Pilih Mesin *</label>
+              <label for="trx-mesin">${escapeHtml(I18N.t('trxPilihMesinLabel'))} *</label>
               <select id="trx-mesin" required>
                 <option value="">${escapeHtml(I18N.t('pilihMesin'))}</option>
                 ${state.mesin.map(m => `<option value="${escapeAttr(m.id_mesin)}">${escapeHtml(m.kode_barang)} · ${escapeHtml(m.sn_internal)} (Stok: ${m.qty} · ${escapeHtml(lokLabel(m.lokator_id))})</option>`).join('')}
               </select>
             </div>
             <div class="field-group">
-              <label for="trx-tgl">Tanggal Transaksi *</label>
+              <label for="trx-tgl">${escapeHtml(I18N.t('trxTglLabel'))} *</label>
               <input id="trx-tgl" type="date" required value="${new Date().toISOString().slice(0, 10)}">
             </div>
             <div class="field-group">
@@ -2363,12 +2371,12 @@ window.WMS_APP = (function () {
                 <input id="trx-bc" type="text" value="">
               </div>` : ''}
             <div class="field-group">
-              <label for="trx-foto">Foto Bukti (Kamera HP)</label>
+              <label for="trx-foto">${escapeHtml(I18N.t('trxFotoLabel'))}</label>
               <input id="trx-foto" type="file" accept="image/*" capture="environment">
             </div>
           </div>
           <div class="field-group">
-            <label for="trx-ket">Keterangan / No. Surat Jalan / Alasan Kerusakan</label>
+            <label for="trx-ket">${escapeHtml(I18N.t('trxKetLabel'))}</label>
             <textarea id="trx-ket" placeholder="Tulis keterangan transaksi..."></textarea>
           </div>
           <div style="display:flex;justify-content:flex-end;gap:8px;">
