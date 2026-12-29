@@ -34,6 +34,8 @@ window.WMS_APP = (function () {
     supplier: [],
     dokumenBc: [],
     mesin: [],
+    produksiPl: [],
+    produksiItem: [],
     transaksi: [],
     sto: [],
     users: [],
@@ -45,6 +47,10 @@ window.WMS_APP = (function () {
       invLok: '',
       invStatus: '',
       invBc: '',
+      prodQ: '',
+      prodSumber: '',
+      prodJenis: '',
+      prodCurr: '',
       trxTab: 'Pemasukan',
       masterTab: 'bc',
       reportTab: 'Pemasukan',
@@ -124,11 +130,13 @@ window.WMS_APP = (function () {
   }
 
   let _lastFocus = null;
-  function openModal(title, bodyHtml) {
+  function openModal(title, bodyHtml, opts) {
     const root = document.getElementById('modal-root');
+    const card = document.getElementById('modal-card');
     if (root.hidden) {
       _lastFocus = document.activeElement;
     }
+    if (card) card.classList.toggle('modal-card-xl', !!(opts && opts.wide));
     document.getElementById('modal-title').textContent = title;
     document.getElementById('modal-body').innerHTML = bodyHtml;
     root.hidden = false;
@@ -138,7 +146,9 @@ window.WMS_APP = (function () {
 
   function closeModal() {
     const root = document.getElementById('modal-root');
+    const card = document.getElementById('modal-card');
     root.hidden = true;
+    if (card) card.classList.remove('modal-card-xl');
     document.getElementById('modal-body').innerHTML = '';
     const prev = _lastFocus;
     _lastFocus = null;
@@ -225,6 +235,8 @@ window.WMS_APP = (function () {
       supplier: state.supplier,
       dokumenBc: state.dokumenBc,
       mesin: state.mesin,
+      produksiPl: state.produksiPl,
+      produksiItem: state.produksiItem,
       transaksi: state.transaksi,
       sto: state.sto,
       docTemplates: state.docTemplates
@@ -295,6 +307,8 @@ window.WMS_APP = (function () {
     state.supplier = d.supplier || [];
     state.dokumenBc = d.dokumenBc || [];
     state.mesin = d.mesin || [];
+    state.produksiPl = d.produksiPl || [];
+    state.produksiItem = d.produksiItem || [];
     state.transaksi = d.transaksi || [];
     state.sto = d.sto || [];
     state.docTemplates = d.docTemplates || [];
@@ -309,7 +323,7 @@ window.WMS_APP = (function () {
   }
 
   function navigate(route) {
-    const valid = ['dashboard', 'scan', 'inventori', 'transaksi', 'sto', 'master', 'barcode', 'transfer', 'laporan', 'admin'];
+    const valid = ['dashboard', 'scan', 'inventori', 'produksi', 'transaksi', 'sto', 'master', 'barcode', 'transfer', 'laporan', 'admin'];
     const target = valid.includes(route) ? route : 'dashboard';
     if (target === 'admin' && state.user && state.user.role === 'Admin') {
       toast('Halaman Pengguna & Audit khusus Manajer dan Owner.', 'warning');
@@ -343,6 +357,7 @@ window.WMS_APP = (function () {
       dashboard: renderDashboard,
       scan: renderScan,
       inventori: renderInventori,
+      produksi: renderProduksi,
       transaksi: renderTransaksi,
       sto: renderSto,
       master: renderMaster,
@@ -1462,6 +1477,699 @@ window.WMS_APP = (function () {
         toast('Terjadi kendala saat menyimpan: ' + ((err && err.message) || 'Coba ulangi.'), 'error');
       } finally {
         setSaving(false);
+      }
+    });
+  }
+
+  function formatCurrency(amount, curr) {
+    const n = Number(amount) || 0;
+    const c = String(curr || 'IDR').toUpperCase();
+    const sym = c === 'USD' ? '$' : c === 'RMB' ? '¥' : 'Rp ';
+    const loc = c === 'USD' ? 'en-US' : 'id-ID';
+    return sym + n.toLocaleString(loc, { minimumFractionDigits: 0, maximumFractionDigits: 4 });
+  }
+
+  function filteredProduksiPl() {
+    const q = state.filters.prodQ.trim().toLowerCase();
+    return state.produksiPl.filter(pl => {
+      if (state.filters.prodSumber && pl.sumber !== state.filters.prodSumber) return false;
+      if (state.filters.prodJenis && pl.jenis_inventori !== state.filters.prodJenis) return false;
+      if (state.filters.prodCurr && String(pl.mata_uang || '').toUpperCase() !== state.filters.prodCurr) return false;
+      if (!q) return true;
+      const items = state.produksiItem.filter(it => it.id_pl === pl.id_pl);
+      const itemHay = items.map(it => [it.kode_barang, it.nama_barang, it.deskripsi, it.deskripsi_zh].join(' ')).join(' ');
+      const hay = [pl.no_packing_list, pl.no_container_truck, pl.supplier, pl.sumber, pl.jenis_inventori, itemHay].join(' ').toLowerCase();
+      return hay.includes(q);
+    });
+  }
+
+  function renderProduksiResultsHtml(list, showPrice) {
+    if (!list.length) {
+      return `
+        <div class="empty-state">
+          <h3>${escapeHtml(state.produksiPl.length ? I18N.t('filterEmptyTitle') : I18N.t('emptyProdTitle'))}</h3>
+          <p>${escapeHtml(state.produksiPl.length ? I18N.t('filterEmptyDesc') : I18N.t('emptyProdDesc'))}</p>
+          <button type="button" class="btn btn-primary" id="btn-prod-empty-add">${escapeHtml(I18N.t('tambahPl'))}</button>
+        </div>
+      `;
+    }
+    const isMobile = window.matchMedia && window.matchMedia('(max-width: 767px)').matches;
+    if (isMobile) {
+      return `
+        <div class="mobile-cards">
+          ${list.map((pl, idx) => {
+            const countItems = state.produksiItem.filter(it => it.id_pl === pl.id_pl).length || Number(pl.jumlah_item) || 0;
+            const totalQty = Number(pl.total_qty) || 0;
+            return `
+              <div class="m-card">
+                <div class="m-card-top">
+                  <div class="m-card-info">
+                    <div class="m-card-title"><span class="tabular" style="color:#64748b;">#${idx + 1}</span> · ${escapeHtml(pl.no_packing_list)}</div>
+                    <div class="m-card-sub">${escapeHtml(pl.tanggal_pl || '-')} · ${escapeHtml(pl.no_container_truck || '-')}</div>
+                    <div class="m-card-sub">${escapeHtml(pl.supplier || '-')} · ${escapeHtml(pl.jenis_inventori || '-')}</div>
+                    ${showPrice ? `<div class="m-card-sub"><strong>${escapeHtml(formatCurrency(pl.total_harga, pl.mata_uang))}</strong></div>` : ''}
+                  </div>
+                  <span class="pill ${pl.sumber === 'Import' ? 'pill-bc23' : 'pill-bc40'}">${escapeHtml(pl.sumber || '-')}</span>
+                </div>
+                <div class="m-card-meta">
+                  <span class="tabular" style="font-size:12px;">${countItems} item · QTY: <strong>${totalQty}</strong></span>
+                  <button type="button" class="btn btn-secondary btn-sm" data-pl-detail="${escapeAttr(pl.id_pl)}">Detail</button>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+    return `
+      <div class="desktop-only-table table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>No</th>
+              <th>${escapeHtml(I18N.t('noPl'))}</th>
+              <th>${escapeHtml(I18N.t('tglPl'))}</th>
+              <th>${escapeHtml(I18N.t('noContainer'))}</th>
+              <th>${escapeHtml(I18N.t('sumberLabel'))}</th>
+              <th>${escapeHtml(I18N.t('supplierLabel'))}</th>
+              <th>${escapeHtml(I18N.t('jenisInvProd'))}</th>
+              <th>Item / QTY</th>
+              ${showPrice ? `<th>${escapeHtml(I18N.t('totalFinal'))}</th>` : ''}
+              <th>${escapeHtml(I18N.t('aksi'))}</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${list.map((pl, idx) => {
+              const countItems = state.produksiItem.filter(it => it.id_pl === pl.id_pl).length || Number(pl.jumlah_item) || 0;
+              return `
+                <tr>
+                  <td class="tabular" style="width:42px;color:#64748b;font-weight:600;">${idx + 1}</td>
+                  <td class="tabular"><strong style="color:#2563eb;">${escapeHtml(pl.no_packing_list)}</strong></td>
+                  <td class="tabular">${escapeHtml(pl.tanggal_pl || '-')}</td>
+                  <td class="tabular">${escapeHtml(pl.no_container_truck || '-')}</td>
+                  <td><span class="pill ${pl.sumber === 'Import' ? 'pill-bc23' : 'pill-bc40'}">${escapeHtml(pl.sumber || '-')}</span></td>
+                  <td>${escapeHtml(pl.supplier || '-')}</td>
+                  <td><span class="pill ${pl.jenis_inventori === 'Storable Product' ? 'pill-aktif' : 'pill-solo'}">${escapeHtml(pl.jenis_inventori || '-')}</span></td>
+                  <td class="tabular"><strong>${countItems}</strong> item / <strong>${escapeHtml(pl.total_qty || 0)}</strong> qty</td>
+                  ${showPrice ? `<td class="tabular"><span class="pill pill-nonaktif" style="margin-right:4px;font-size:10px;">${escapeHtml(pl.mata_uang || 'IDR')}</span><strong>${escapeHtml(formatCurrency(pl.total_harga, pl.mata_uang))}</strong></td>` : ''}
+                  <td><button type="button" class="btn btn-secondary btn-sm" data-pl-detail="${escapeAttr(pl.id_pl)}">Detail</button></td>
+                </tr>`;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  function renderProduksi(main) {
+    const list = filteredProduksiPl();
+    const showPrice = canSeePrices();
+    main.innerHTML = `
+      <div class="inv-sticky-bar">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">${escapeHtml(I18N.t('navProduksi'))}</h1>
+            <p class="page-desc">${escapeHtml(I18N.t('prodDesc'))}</p>
+          </div>
+          <div class="page-actions">
+            <button type="button" class="btn btn-secondary" id="btn-prod-csv">${escapeHtml(I18N.t('exportCsv'))}</button>
+            <button type="button" class="btn btn-primary" id="btn-add-pl">${escapeHtml(I18N.t('tambahPl'))}</button>
+          </div>
+        </div>
+
+        <section class="card">
+          <div class="form-grid ${showPrice ? 'form-grid-4' : 'form-grid-3'}">
+            <div class="field-group" style="margin:0;">
+              <label for="prod-q">${escapeHtml(I18N.t('cari'))}</label>
+              <input id="prod-q" type="search" value="${escapeAttr(state.filters.prodQ)}" placeholder="No. PL, Container, Supplier, Kode...">
+            </div>
+            <div class="field-group" style="margin:0;">
+              <label for="prod-sumber">${escapeHtml(I18N.t('sumberLabel'))}</label>
+              <select id="prod-sumber">
+                <option value="">Semua Sumber</option>
+                <option value="Import" ${state.filters.prodSumber === 'Import' ? 'selected' : ''}>Import</option>
+                <option value="Lokal" ${state.filters.prodSumber === 'Lokal' ? 'selected' : ''}>Lokal</option>
+              </select>
+            </div>
+            <div class="field-group" style="margin:0;">
+              <label for="prod-jenis">${escapeHtml(I18N.t('jenisInvProd'))}</label>
+              <select id="prod-jenis">
+                <option value="">Semua Jenis</option>
+                <option value="Storable Product" ${state.filters.prodJenis === 'Storable Product' ? 'selected' : ''}>Storable Product</option>
+                <option value="Consumables Product" ${state.filters.prodJenis === 'Consumables Product' ? 'selected' : ''}>Consumables Product</option>
+              </select>
+            </div>
+            ${showPrice ? `
+              <div class="field-group" style="margin:0;">
+                <label for="prod-curr">${escapeHtml(I18N.t('mataUangLabel'))}</label>
+                <select id="prod-curr">
+                  <option value="">Semua Mata Uang</option>
+                  <option value="IDR" ${state.filters.prodCurr === 'IDR' ? 'selected' : ''}>IDR</option>
+                  <option value="USD" ${state.filters.prodCurr === 'USD' ? 'selected' : ''}>USD</option>
+                  <option value="RMB" ${state.filters.prodCurr === 'RMB' ? 'selected' : ''}>RMB</option>
+                </select>
+              </div>` : ''}
+          </div>
+          <div class="filter-footer">
+            <span class="filter-count tabular" id="prod-count">Menampilkan ${list.length} dari ${state.produksiPl.length} Packing List</span>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-prod-reset">${escapeHtml(I18N.t('resetFilter'))}</button>
+          </div>
+        </section>
+      </div>
+
+      <div id="prod-results">${renderProduksiResultsHtml(list, showPrice)}</div>
+    `;
+
+    const resultsEl = document.getElementById('prod-results');
+    const countEl = document.getElementById('prod-count');
+
+    const bindActions = () => {
+      const addEmpty = document.getElementById('btn-prod-empty-add');
+      if (addEmpty) addEmpty.addEventListener('click', () => openProduksiForm());
+      if (!resultsEl) return;
+      resultsEl.querySelectorAll('[data-pl-detail]').forEach(btn => btn.addEventListener('click', () => {
+        const pl = state.produksiPl.find(x => x.id_pl === btn.dataset.plDetail);
+        if (pl) openProduksiDetail(pl);
+      }));
+    };
+
+    const refresh = () => {
+      const next = filteredProduksiPl();
+      if (countEl) countEl.textContent = `Menampilkan ${next.length} dari ${state.produksiPl.length} Packing List`;
+      if (resultsEl) resultsEl.innerHTML = renderProduksiResultsHtml(next, showPrice);
+      bindActions();
+    };
+
+    let _qt = null;
+    document.getElementById('prod-q').addEventListener('input', e => {
+      state.filters.prodQ = e.target.value;
+      clearTimeout(_qt);
+      _qt = setTimeout(refresh, 180);
+    });
+    document.getElementById('prod-sumber').addEventListener('change', e => { state.filters.prodSumber = e.target.value; refresh(); });
+    document.getElementById('prod-jenis').addEventListener('change', e => { state.filters.prodJenis = e.target.value; refresh(); });
+    const currEl = document.getElementById('prod-curr');
+    if (currEl) currEl.addEventListener('change', e => { state.filters.prodCurr = e.target.value; refresh(); });
+    document.getElementById('btn-prod-reset').addEventListener('click', () => {
+      state.filters.prodQ = ''; state.filters.prodSumber = ''; state.filters.prodJenis = ''; state.filters.prodCurr = '';
+      document.getElementById('prod-q').value = '';
+      document.getElementById('prod-sumber').value = '';
+      document.getElementById('prod-jenis').value = '';
+      if (currEl) currEl.value = '';
+      refresh();
+    });
+    document.getElementById('btn-add-pl').addEventListener('click', () => openProduksiForm());
+    document.getElementById('btn-prod-csv').addEventListener('click', exportProduksiCsv);
+    bindActions();
+  }
+
+  function exportProduksiCsv() {
+    const showPrice = canSeePrices();
+    const pls = filteredProduksiPl();
+    if (!pls.length) { toast('Tidak ada data Packing List untuk diunduh.', 'warning'); return; }
+    const header = [
+      'No', 'No Packing List', 'Tanggal', 'No Container / Truck', 'Sumber', 'Supplier', 'Jenis Inventori',
+      ...(showPrice ? ['Mata Uang'] : []),
+      'Kode Barang', 'Nama Barang', 'Dimensi', 'Deskripsi', 'Deskripsi Mandarin',
+      'Jumlah Kemasan', 'Satuan Kemasan', 'Qty',
+      ...(showPrice ? ['Harga Satuan', 'Harga Penyerahan', 'Total Final PL'] : [])
+    ];
+    const rows = [header];
+    let n = 1;
+    pls.forEach(pl => {
+      const items = state.produksiItem.filter(it => it.id_pl === pl.id_pl);
+      const source = items.length ? items : [{}];
+      source.forEach(it => {
+        rows.push([
+          n++, pl.no_packing_list || '', pl.tanggal_pl || '', pl.no_container_truck || '', pl.sumber || '', pl.supplier || '', pl.jenis_inventori || '',
+          ...(showPrice ? [pl.mata_uang || 'IDR'] : []),
+          it.kode_barang || '', it.nama_barang || '', it.dimensi || '', it.deskripsi || '', it.deskripsi_zh || '',
+          it.jumlah_kemasan || 0, it.satuan_kemasan || '', it.qty || 0,
+          ...(showPrice ? [it.harga_satuan || 0, it.harga_penyerahan || 0, pl.total_harga || 0] : [])
+        ]);
+      });
+    });
+    const csv = '\uFEFF' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `WMS_Inventori_Produksi_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    toast('File CSV Inventori Produksi diunduh.', 'success');
+  }
+
+  function openProduksiDetail(pl) {
+    const showPrice = canSeePrices();
+    const items = state.produksiItem.filter(it => it.id_pl === pl.id_pl).sort((a, b) => (Number(a.urutan) || 0) - (Number(b.urutan) || 0));
+    const curr = pl.mata_uang || 'IDR';
+    openModal(`Detail Packing List: ${pl.no_packing_list}`, `
+      <div>
+        <div class="card" style="background:#f8fafc;margin-bottom:14px;">
+          <div class="form-grid form-grid-3" style="font-size:13px;">
+            <div><div style="color:#64748b;font-size:11px;">${escapeHtml(I18N.t('noPl'))}</div><strong class="tabular">${escapeHtml(pl.no_packing_list)}</strong></div>
+            <div><div style="color:#64748b;font-size:11px;">${escapeHtml(I18N.t('tglPl'))}</div><strong class="tabular">${escapeHtml(pl.tanggal_pl || '-')}</strong></div>
+            <div><div style="color:#64748b;font-size:11px;">${escapeHtml(I18N.t('noContainer'))}</div><strong class="tabular">${escapeHtml(pl.no_container_truck || '-')}</strong></div>
+            <div><div style="color:#64748b;font-size:11px;">${escapeHtml(I18N.t('sumberLabel'))}</div><span class="pill ${pl.sumber === 'Import' ? 'pill-bc23' : 'pill-bc40'}">${escapeHtml(pl.sumber || '-')}</span></div>
+            <div><div style="color:#64748b;font-size:11px;">${escapeHtml(I18N.t('supplierLabel'))}</div><strong>${escapeHtml(pl.supplier || '-')}</strong></div>
+            <div><div style="color:#64748b;font-size:11px;">${escapeHtml(I18N.t('jenisInvProd'))}</div><span class="pill ${pl.jenis_inventori === 'Storable Product' ? 'pill-aktif' : 'pill-solo'}">${escapeHtml(pl.jenis_inventori || '-')}</span></div>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="compact-table">
+            <thead>
+              <tr>
+                <th>No</th>
+                <th>${escapeHtml(I18N.t('kodeBarang'))}</th>
+                <th>${escapeHtml(I18N.t('namaBarang'))}</th>
+                <th>${escapeHtml(I18N.t('dimensiLabel'))}</th>
+                <th>${escapeHtml(I18N.t('deskripsiLabel'))}</th>
+                <th>Kemasan</th>
+                <th>${escapeHtml(I18N.t('qty'))}</th>
+                ${showPrice ? `<th>${escapeHtml(I18N.t('hargaSatuan'))}</th><th>${escapeHtml(I18N.t('hargaPenyerahan'))}</th>` : ''}
+              </tr>
+            </thead>
+            <tbody>
+              ${items.map((it, idx) => `
+                <tr>
+                  <td class="tabular">${idx + 1}</td>
+                  <td class="tabular"><strong>${escapeHtml(it.kode_barang)}</strong></td>
+                  <td>${escapeHtml(it.nama_barang)}</td>
+                  <td>${escapeHtml(it.dimensi || '-')}</td>
+                  <td>
+                    <div>${escapeHtml(it.deskripsi || '-')}</div>
+                    ${it.deskripsi_zh ? `<div style="font-size:11px;color:#475569;margin-top:2px;">${escapeHtml(it.deskripsi_zh)}</div>` : ''}
+                  </td>
+                  <td class="tabular">${escapeHtml(it.jumlah_kemasan || 0)} ${escapeHtml(it.satuan_kemasan || '')}</td>
+                  <td class="tabular"><strong>${escapeHtml(it.qty || 0)}</strong></td>
+                  ${showPrice ? `<td class="tabular">${escapeHtml(formatCurrency(it.harga_satuan, curr))}</td><td class="tabular"><strong>${escapeHtml(formatCurrency(it.harga_penyerahan, curr))}</strong></td>` : ''}
+                </tr>
+              `).join('') || `<tr><td colspan="${showPrice ? 9 : 7}">Belum ada item barang.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+
+        ${showPrice ? `
+          <div class="pl-total-bar">
+            <span class="pl-total-label">${escapeHtml(I18N.t('totalFinal'))} (${escapeHtml(curr)})</span>
+            <span class="pl-total-value tabular">${escapeHtml(formatCurrency(pl.total_harga, curr))}</span>
+          </div>` : ''}
+
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin-top:16px;">
+          <div>
+            ${showPrice ? `<button type="button" class="btn btn-danger-outline btn-sm" id="pl-det-del">Hapus</button>` : ''}
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-secondary btn-sm" id="pl-det-dup">Duplikat</button>
+            <button type="button" class="btn btn-primary btn-sm" id="pl-det-edit">Edit Packing List</button>
+          </div>
+        </div>
+      </div>
+    `, { wide: true });
+
+    document.getElementById('pl-det-edit').addEventListener('click', () => openProduksiForm(pl));
+    document.getElementById('pl-det-dup').addEventListener('click', () => openProduksiForm(pl, { isDuplicate: true }));
+    const delBtn = document.getElementById('pl-det-del');
+    if (delBtn) delBtn.addEventListener('click', () => confirmDeleteProduksiPl(pl));
+  }
+
+  function openProduksiForm(existing, opts) {
+    const isDuplicate = !!(opts && opts.isDuplicate && existing);
+    const isEdit = !!existing && !isDuplicate;
+    const showPrice = canSeePrices();
+    const pl = existing ? { ...existing } : {
+      tanggal_pl: new Date().toISOString().slice(0, 10),
+      sumber: 'Import',
+      jenis_inventori: 'Storable Product',
+      mata_uang: 'IDR'
+    };
+    if (isDuplicate) {
+      pl.id_pl = '';
+      pl.no_packing_list = (existing.no_packing_list || '') + '-COPY';
+    }
+    const existingItems = existing
+      ? state.produksiItem.filter(it => it.id_pl === existing.id_pl).sort((a, b) => (Number(a.urutan) || 0) - (Number(b.urutan) || 0)).map(it => ({ ...it, id_item: isDuplicate ? '' : it.id_item }))
+      : [];
+    const draftItems = existingItems.length ? existingItems : [{
+      id_item: '', kode_barang: '', nama_barang: '', dimensi: '', deskripsi: '', deskripsi_zh: '',
+      jumlah_kemasan: '', satuan_kemasan: '', qty: '', harga_satuan: 0, harga_penyerahan: ''
+    }];
+
+    const modalTitle = isDuplicate ? 'Duplikat Packing List' : (isEdit ? I18N.t('editPl') : I18N.t('tambahPl'));
+
+    openModal(modalTitle, `
+      <form id="form-pl">
+        <div class="card" style="background:#f8fafc;margin-bottom:14px;">
+          <div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:10px;">Informasi Packing List</div>
+          <div class="form-grid form-grid-3">
+            <div class="field-group" style="margin:0;">
+              <label for="pl-no">${escapeHtml(I18N.t('noPl'))} *</label>
+              <input id="pl-no" type="text" required value="${escapeAttr(pl.no_packing_list || '')}">
+            </div>
+            <div class="field-group" style="margin:0;">
+              <label for="pl-tgl">${escapeHtml(I18N.t('tglPl'))} *</label>
+              <input id="pl-tgl" type="date" required value="${escapeAttr(pl.tanggal_pl || new Date().toISOString().slice(0, 10))}">
+            </div>
+            <div class="field-group" style="margin:0;">
+              <label for="pl-cnt">${escapeHtml(I18N.t('noContainer'))}</label>
+              <input id="pl-cnt" type="text" value="${escapeAttr(pl.no_container_truck || '')}">
+            </div>
+            <div class="field-group" style="margin:0;">
+              <label for="pl-sumber">${escapeHtml(I18N.t('sumberLabel'))} *</label>
+              <select id="pl-sumber" required>
+                <option value="Import" ${(pl.sumber || 'Import') === 'Import' ? 'selected' : ''}>Import</option>
+                <option value="Lokal" ${pl.sumber === 'Lokal' ? 'selected' : ''}>Lokal</option>
+              </select>
+            </div>
+            <div class="field-group" style="margin:0;">
+              <label for="pl-sup">${escapeHtml(I18N.t('supplierLabel'))}</label>
+              <input id="pl-sup" type="text" value="${escapeAttr(pl.supplier || '')}">
+            </div>
+            <div class="field-group" style="margin:0;">
+              <label for="pl-jenis">${escapeHtml(I18N.t('jenisInvProd'))} *</label>
+              <select id="pl-jenis" required>
+                <option value="Storable Product" ${(pl.jenis_inventori || 'Storable Product') === 'Storable Product' ? 'selected' : ''}>Storable Product</option>
+                <option value="Consumables Product" ${pl.jenis_inventori === 'Consumables Product' ? 'selected' : ''}>Consumables Product</option>
+              </select>
+            </div>
+            ${showPrice ? `
+              <div class="field-group" style="margin:0;">
+                <label for="pl-curr">${escapeHtml(I18N.t('mataUangLabel'))} *</label>
+                <select id="pl-curr" required>
+                  <option value="IDR" ${(pl.mata_uang || 'IDR') === 'IDR' ? 'selected' : ''}>IDR (Rp)</option>
+                  <option value="USD" ${pl.mata_uang === 'USD' ? 'selected' : ''}>USD ($)</option>
+                  <option value="RMB" ${pl.mata_uang === 'RMB' ? 'selected' : ''}>RMB (¥)</option>
+                </select>
+              </div>` : ''}
+          </div>
+        </div>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <strong style="font-size:13px;color:#0f172a;">Daftar Barang (${draftItems.length})</strong>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-pl-add-row">+ ${escapeHtml(I18N.t('tambahBaris'))}</button>
+        </div>
+
+        <div id="pl-items-wrap" class="pl-item-list"></div>
+
+        ${showPrice ? `
+          <div class="pl-total-bar">
+            <span class="pl-total-label">${escapeHtml(I18N.t('totalFinal'))} (<span id="pl-total-curr">${escapeHtml(pl.mata_uang || 'IDR')}</span>)</span>
+            <span class="pl-total-value tabular" id="pl-total-val">0</span>
+          </div>` : ''}
+
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
+          <button type="button" class="btn btn-secondary" id="pl-cancel">${escapeHtml(I18N.t('batal'))}</button>
+          <button type="submit" class="btn btn-primary" id="pl-submit">${escapeHtml(I18N.t('simpan'))}</button>
+        </div>
+      </form>
+    `, { wide: true });
+
+    const wrap = document.getElementById('pl-items-wrap');
+    const currSel = document.getElementById('pl-curr');
+    const totalCurrEl = document.getElementById('pl-total-curr');
+    const totalValEl = document.getElementById('pl-total-val');
+
+    const syncTotal = () => {
+      const curr = currSel ? currSel.value : 'IDR';
+      if (totalCurrEl) totalCurrEl.textContent = curr;
+      let sum = 0;
+      draftItems.forEach((it, idx) => {
+        const q = parsePriceInput(it.qty);
+        const hp = parsePriceInput(it.harga_penyerahan);
+        const qtyNum = isNaN(q) ? 0 : q;
+        const hpNum = isNaN(hp) ? 0 : hp;
+        const hs = qtyNum > 0 ? (hpNum / qtyNum) : 0;
+        it.harga_satuan = hs;
+        sum += hpNum;
+        const hsInp = wrap.querySelector(`[data-idx="${idx}"][data-field="harga_satuan"]`);
+        if (hsInp) hsInp.value = hs > 0 ? formatCurrency(hs, curr) : '0';
+      });
+      if (totalValEl) totalValEl.textContent = formatCurrency(sum, curr);
+    };
+
+    const renderRows = () => {
+      const curr = currSel ? currSel.value : 'IDR';
+      wrap.innerHTML = draftItems.map((it, idx) => `
+        <div class="pl-item-card" data-row="${idx}">
+          <div class="pl-item-head">
+            <span class="pl-item-num">Barang #${idx + 1}</span>
+            ${draftItems.length > 1 ? `<button type="button" class="btn btn-danger-outline btn-xs" data-del-row="${idx}">${escapeHtml(I18N.t('hapusBaris'))}</button>` : ''}
+          </div>
+          <div class="form-grid form-grid-3">
+            <div class="field-group" style="margin:0;">
+              <label>${escapeHtml(I18N.t('kodeBarang'))} *</label>
+              <input type="text" required data-idx="${idx}" data-field="kode_barang" value="${escapeAttr(it.kode_barang || '')}">
+            </div>
+            <div class="field-group" style="margin:0;">
+              <label>${escapeHtml(I18N.t('namaBarang'))} *</label>
+              <input type="text" required data-idx="${idx}" data-field="nama_barang" value="${escapeAttr(it.nama_barang || '')}">
+            </div>
+            <div class="field-group" style="margin:0;">
+              <label>${escapeHtml(I18N.t('dimensiLabel'))}</label>
+              <input type="text" data-idx="${idx}" data-field="dimensi" value="${escapeAttr(it.dimensi || '')}">
+            </div>
+          </div>
+          <div class="form-grid form-grid-2" style="margin-top:10px;">
+            <div class="field-group" style="margin:0;">
+              <label>${escapeHtml(I18N.t('deskripsiLabel'))} *</label>
+              <input type="text" required data-idx="${idx}" data-field="deskripsi" value="${escapeAttr(it.deskripsi || '')}">
+            </div>
+            <div class="field-group" style="margin:0;">
+              <label>${escapeHtml(I18N.t('deskripsiZhLabel'))}</label>
+              <input type="text" data-idx="${idx}" data-field="deskripsi_zh" value="${escapeAttr(it.deskripsi_zh || '')}" placeholder="Otomatis terisi saat selesai mengetik Deskripsi">
+            </div>
+          </div>
+          <div class="form-grid ${showPrice ? 'form-grid-5' : 'form-grid-3'}" style="margin-top:10px;">
+            <div class="field-group" style="margin:0;">
+              <label>${escapeHtml(I18N.t('jmlKemasan'))} *</label>
+              <input type="text" inputmode="decimal" class="tabular" required data-idx="${idx}" data-field="jumlah_kemasan" value="${escapeAttr(it.jumlah_kemasan !== '' && it.jumlah_kemasan !== undefined ? formatPriceInput(it.jumlah_kemasan) : '')}">
+            </div>
+            <div class="field-group" style="margin:0;">
+              <label>${escapeHtml(I18N.t('satKemasan'))} *</label>
+              <input type="text" required data-idx="${idx}" data-field="satuan_kemasan" value="${escapeAttr(it.satuan_kemasan || '')}">
+            </div>
+            <div class="field-group" style="margin:0;">
+              <label>${escapeHtml(I18N.t('qty'))}</label>
+              <input type="text" inputmode="decimal" class="tabular" data-idx="${idx}" data-field="qty" value="${escapeAttr(it.qty !== '' && it.qty !== undefined ? formatPriceInput(it.qty) : '')}">
+            </div>
+            ${showPrice ? `
+              <div class="field-group" style="margin:0;">
+                <label>${escapeHtml(I18N.t('hargaPenyerahan'))} *</label>
+                <input type="text" inputmode="decimal" class="tabular" required data-idx="${idx}" data-field="harga_penyerahan" value="${escapeAttr(it.harga_penyerahan !== '' && it.harga_penyerahan !== undefined ? formatPriceInput(it.harga_penyerahan) : '')}">
+              </div>
+              <div class="field-group" style="margin:0;">
+                <label>${escapeHtml(I18N.t('hargaSatuan'))}</label>
+                <input type="text" readonly tabindex="-1" class="tabular pl-auto-field" data-idx="${idx}" data-field="harga_satuan" value="${escapeAttr((Number(it.harga_satuan) || 0) > 0 ? formatCurrency(it.harga_satuan, curr) : '0')}">
+                <span class="pl-zh-hint">${escapeHtml(I18N.t('autoFormulaHint'))}</span>
+              </div>` : ''}
+          </div>
+        </div>
+      `).join('');
+
+      wrap.querySelectorAll('input[data-field]').forEach(inp => {
+        const idx = Number(inp.dataset.idx);
+        const field = inp.dataset.field;
+        if (field === 'harga_satuan') return;
+        inp.addEventListener('input', () => {
+          draftItems[idx][field] = inp.value;
+          if (field === 'qty' || field === 'harga_penyerahan') syncTotal();
+        });
+        if (field === 'deskripsi' && !state.preview) {
+          inp.addEventListener('blur', async () => {
+            const val = inp.value.trim();
+            if (!val) return;
+            const zhInp = wrap.querySelector(`[data-idx="${idx}"][data-field="deskripsi_zh"]`);
+            if (!zhInp || zhInp.value.trim()) return;
+            try {
+              const res = await API.call('translateZh', { text: val });
+              if (res && res.success && res.data && res.data.zh && !zhInp.value.trim()) {
+                draftItems[idx].deskripsi_zh = res.data.zh;
+                zhInp.value = res.data.zh;
+              }
+            } catch (e) {}
+          });
+        }
+      });
+
+      wrap.querySelectorAll('[data-del-row]').forEach(btn => btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.delRow);
+        if (draftItems.length <= 1) return;
+        draftItems.splice(idx, 1);
+        renderRows();
+        syncTotal();
+      }));
+      syncTotal();
+    };
+
+    document.getElementById('btn-pl-add-row').addEventListener('click', () => {
+      draftItems.push({
+        id_item: '', kode_barang: '', nama_barang: '', dimensi: '', deskripsi: '', deskripsi_zh: '',
+        jumlah_kemasan: '', satuan_kemasan: '', qty: '', harga_satuan: 0, harga_penyerahan: ''
+      });
+      renderRows();
+    });
+    if (currSel) currSel.addEventListener('change', syncTotal);
+    document.getElementById('pl-cancel').addEventListener('click', closeModal);
+
+    renderRows();
+
+    document.getElementById('form-pl').addEventListener('submit', async e => {
+      e.preventDefault();
+      const submitBtn = document.getElementById('pl-submit');
+      if (submitBtn && submitBtn.disabled) return;
+      const origTxt = submitBtn ? submitBtn.textContent : '';
+      if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Menyimpan...'; }
+
+      try {
+        const payloadItems = [];
+        for (let i = 0; i < draftItems.length; i++) {
+          const it = draftItems[i];
+          const jmlK = parsePriceInput(it.jumlah_kemasan);
+          const qtyN = parsePriceInput(it.qty);
+          const hpN = showPrice ? parsePriceInput(it.harga_penyerahan) : 0;
+          if (!String(it.kode_barang || '').trim() || !String(it.nama_barang || '').trim() || !String(it.deskripsi || '').trim() || isNaN(jmlK) || jmlK <= 0 || !String(it.satuan_kemasan || '').trim()) {
+            toast(`Baris #${i + 1}: Kode Barang, Nama Barang, Deskripsi, Jumlah Kemasan, dan Satuan Kemasan wajib diisi.`, 'error');
+            return;
+          }
+          if (showPrice && (isNaN(hpN) || hpN <= 0)) {
+            toast(`Baris #${i + 1}: Harga Penyerahan wajib diisi (> 0).`, 'error');
+            return;
+          }
+          payloadItems.push({
+            id_item: it.id_item || '',
+            kode_barang: String(it.kode_barang).trim().toUpperCase(),
+            nama_barang: String(it.nama_barang).trim(),
+            dimensi: String(it.dimensi || '').trim(),
+            deskripsi: String(it.deskripsi).trim(),
+            deskripsi_zh: String(it.deskripsi_zh || '').trim(),
+            jumlah_kemasan: jmlK,
+            satuan_kemasan: String(it.satuan_kemasan).trim(),
+            qty: isNaN(qtyN) ? 0 : qtyN,
+            harga_penyerahan: isNaN(hpN) ? 0 : hpN
+          });
+        }
+
+        const payload = {
+          id_pl: isEdit ? pl.id_pl : '',
+          no_packing_list: document.getElementById('pl-no').value.trim(),
+          tanggal_pl: document.getElementById('pl-tgl').value,
+          no_container_truck: document.getElementById('pl-cnt').value.trim(),
+          sumber: document.getElementById('pl-sumber').value,
+          supplier: document.getElementById('pl-sup').value.trim(),
+          jenis_inventori: document.getElementById('pl-jenis').value,
+          mata_uang: currSel ? currSel.value : 'IDR',
+          items: payloadItems
+        };
+
+        if (state.preview) {
+          const idPl = isEdit ? pl.id_pl : ('PL-' + Date.now());
+          const totalHarga = payloadItems.reduce((a, x) => a + (Number(x.harga_penyerahan) || 0), 0);
+          const totalQty = payloadItems.reduce((a, x) => a + (Number(x.qty) || 0), 0);
+          const plObj = {
+            ...payload, id_pl: idPl, total_harga: totalHarga, total_qty: totalQty, jumlah_item: payloadItems.length
+          };
+          const cleanItems = payloadItems.map((x, idx) => ({
+            ...x,
+            id_item: x.id_item || ('PLI-' + Date.now() + '-' + idx),
+            id_pl: idPl,
+            harga_satuan: x.qty > 0 ? Math.round((x.harga_penyerahan / x.qty) * 10000) / 10000 : 0,
+            urutan: idx + 1
+          }));
+          if (isEdit) {
+            const pIdx = state.produksiPl.findIndex(x => x.id_pl === idPl);
+            if (pIdx >= 0) state.produksiPl[pIdx] = plObj;
+            state.produksiItem = state.produksiItem.filter(x => x.id_pl !== idPl).concat(cleanItems);
+          } else {
+            state.produksiPl.push(plObj);
+            state.produksiItem = state.produksiItem.concat(cleanItems);
+          }
+          toast('Packing List tersimpan (pratinjau).', 'success');
+          closeModal();
+          renderCurrentRoutePreserveScroll();
+          return;
+        }
+
+        const res = await API.call('saveProduksiPl', payload);
+        if (!res.success) {
+          toast(res.message || 'Gagal menyimpan Packing List.', 'error');
+          return;
+        }
+        const savedPl = res.data.pl;
+        const savedItems = res.data.items || [];
+        if (isEdit) {
+          const pIdx = state.produksiPl.findIndex(x => x.id_pl === savedPl.id_pl);
+          if (pIdx >= 0) state.produksiPl[pIdx] = savedPl;
+          state.produksiItem = state.produksiItem.filter(x => x.id_pl !== savedPl.id_pl).concat(savedItems);
+        } else {
+          state.produksiPl.push(savedPl);
+          state.produksiItem = state.produksiItem.concat(savedItems);
+        }
+        persistSwrState();
+        toast(res.message || 'Packing List tersimpan.', 'success');
+        closeModal();
+        renderCurrentRoutePreserveScroll();
+      } catch (err) {
+        toast('Terjadi kendala saat menyimpan Packing List.', 'error');
+      } finally {
+        if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = origTxt; }
+      }
+    });
+  }
+
+  function confirmDeleteProduksiPl(pl) {
+    if (!canSeePrices()) {
+      toast('Hanya Owner atau Manajer yang dapat menghapus Packing List.', 'warning');
+      return;
+    }
+    openModal('Konfirmasi Hapus Packing List', `
+      <div>
+        <div class="notice-banner notice-error">
+          <span>Packing List <strong>${escapeHtml(pl.no_packing_list)}</strong> beserta seluruh item barang di dalamnya akan dihapus permanen.</span>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+          <button type="button" class="btn btn-secondary" id="del-pl-cancel">${escapeHtml(I18N.t('batal'))}</button>
+          <button type="button" class="btn btn-danger" id="del-pl-confirm">Hapus Permanen</button>
+        </div>
+      </div>
+    `);
+    document.getElementById('del-pl-cancel').addEventListener('click', () => openProduksiDetail(pl));
+    document.getElementById('del-pl-confirm').addEventListener('click', async e => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      if (state.preview) {
+        state.produksiPl = state.produksiPl.filter(x => x.id_pl !== pl.id_pl);
+        state.produksiItem = state.produksiItem.filter(x => x.id_pl !== pl.id_pl);
+        toast('Packing List dihapus (pratinjau).', 'success');
+        closeModal();
+        renderCurrentRoutePreserveScroll();
+        return;
+      }
+      const prevPl = state.produksiPl.slice();
+      const prevIt = state.produksiItem.slice();
+      state.produksiPl = state.produksiPl.filter(x => x.id_pl !== pl.id_pl);
+      state.produksiItem = state.produksiItem.filter(x => x.id_pl !== pl.id_pl);
+      persistSwrState();
+      closeModal();
+      renderCurrentRoutePreserveScroll();
+      toast('Menghapus Packing List...', 'info');
+      try {
+        const res = await API.call('deleteProduksiPl', { id_pl: pl.id_pl });
+        if (!res.success) {
+          state.produksiPl = prevPl;
+          state.produksiItem = prevIt;
+          persistSwrState();
+          if (document.getElementById('modal-root').hidden) renderCurrentRoutePreserveScroll();
+          toast(res.message || 'Gagal menghapus Packing List.', 'error');
+          return;
+        }
+        toast(res.message || 'Packing List berhasil dihapus.', 'success');
+      } catch (err) {
+        state.produksiPl = prevPl;
+        state.produksiItem = prevIt;
+        persistSwrState();
+        if (document.getElementById('modal-root').hidden) renderCurrentRoutePreserveScroll();
+        toast('Gagal menghapus Packing List. Periksa koneksi internet.', 'error');
       }
     });
   }

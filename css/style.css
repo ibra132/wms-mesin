@@ -1065,6 +1065,57 @@ tbody tr:hover { background: #f8fafc; }
 .bnav-scan-label { margin-top: 2px; }
 
 /* Modal */
+.modal-card-xl { max-width: 1040px; }
+
+/* Produksi Packing List item editor */
+.pl-item-list { display: flex; flex-direction: column; gap: 12px; margin-top: 10px; }
+.pl-item-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: #f8fafc;
+  padding: 12px;
+}
+.pl-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px dashed var(--border-input);
+}
+.pl-item-num {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--navy);
+}
+.pl-auto-field {
+  background: #e2e8f0 !important;
+  color: var(--navy) !important;
+  font-weight: 600;
+}
+.pl-total-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 12px 16px;
+  border-radius: var(--radius);
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+}
+.pl-total-label { font-size: 13px; font-weight: 600; color: #1e3a8a; }
+.pl-total-value { font-size: 20px; font-weight: 700; color: #1d4ed8; }
+.pl-zh-hint {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-sec);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
 .modal-backdrop {
   position: fixed;
   inset: 0;
