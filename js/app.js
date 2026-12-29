@@ -1953,13 +1953,20 @@ window.WMS_APP = (function () {
               </select>
             </div>` : ''}
         </div>
-        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px;">
-          <button type="button" class="btn btn-secondary" id="fl-cancel">${escapeHtml(I18N.t('batal'))}</button>
-          <button type="submit" class="btn btn-primary">${escapeHtml(I18N.t('simpan'))}</button>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px;flex-wrap:wrap;">
+          <div>
+            ${isEdit && canSeePrices() ? `<button type="button" class="btn btn-danger-outline" id="fl-delete">Hapus Lokator</button>` : ''}
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button type="button" class="btn btn-secondary" id="fl-cancel">${escapeHtml(I18N.t('batal'))}</button>
+            <button type="submit" class="btn btn-primary">${escapeHtml(I18N.t('simpan'))}</button>
+          </div>
         </div>
       </form>
     `);
     document.getElementById('fl-cancel').addEventListener('click', closeModal);
+    const delLokBtn = document.getElementById('fl-delete');
+    if (delLokBtn) delLokBtn.addEventListener('click', () => confirmDeleteLokator(l));
     document.getElementById('form-lok').addEventListener('submit', async e => {
       e.preventDefault();
       const kode = document.getElementById('fl-kode').value.trim().toUpperCase();
@@ -1992,6 +1999,71 @@ window.WMS_APP = (function () {
       toast(res.message || (isEdit ? 'Lokator diperbarui.' : 'Lokator ditambahkan.'), 'success');
       closeModal();
       await bootFromServer();
+    });
+  }
+
+  function confirmDeleteLokator(l) {
+    if (!canSeePrices()) {
+      toast('Hanya Owner atau Manajer yang dapat menghapus lokator.', 'warning');
+      return;
+    }
+    const usedCount = state.mesin.filter(m => String(m.lokator_id || '') === String(l.lokator_id || '')).length;
+    openModal('Konfirmasi Hapus Lokator', `
+      <div>
+        ${usedCount > 0 ? `
+          <div class="notice-banner notice-error">
+            <span>Lokator <strong>${escapeHtml(l.nama_lokator)}</strong> tidak dapat dihapus karena masih digunakan oleh <strong>${usedCount} data mesin</strong>. Pindahkan mesin terlebih dahulu atau ubah Status Lokator menjadi Nonaktif.</span>
+          </div>` : `
+          <div class="notice-banner notice-error">
+            <span>Lokator berikut akan dihapus permanen dari Master Data. Tindakan ini khusus Owner dan Manajer.</span>
+          </div>`}
+        <div class="card" style="background:#f8fafc;margin-bottom:14px;">
+          <div><strong>${escapeHtml(l.kode_lokator || '')}</strong> : ${escapeHtml(l.nama_lokator || '')}</div>
+          <div style="font-size:12px;color:#475569;margin-top:4px;">
+            Mandarin: ${escapeHtml(l.nama_lokator_zh || '-')} | Kategori: ${escapeHtml(l.kategori || '-')} | Mesin: ${usedCount}
+          </div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button type="button" class="btn btn-secondary" id="del-l-cancel">${escapeHtml(I18N.t('batal'))}</button>
+          <button type="button" class="btn btn-danger" id="del-l-confirm" ${usedCount > 0 ? 'disabled' : ''}>Hapus Permanen</button>
+        </div>
+      </div>
+    `);
+    document.getElementById('del-l-cancel').addEventListener('click', () => openLokatorForm(l));
+    document.getElementById('del-l-confirm').addEventListener('click', async e => {
+      if (usedCount > 0) return;
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      if (state.preview) {
+        state.lokator = state.lokator.filter(x => x.lokator_id !== l.lokator_id);
+        toast('Lokator dihapus (pratinjau).', 'success');
+        closeModal();
+        renderCurrentRoutePreserveScroll();
+        return;
+      }
+      const prevIdx = state.lokator.findIndex(x => x.lokator_id === l.lokator_id);
+      const prevRow = prevIdx >= 0 ? { ...state.lokator[prevIdx] } : null;
+      if (prevIdx >= 0) state.lokator.splice(prevIdx, 1);
+      persistSwrState();
+      closeModal();
+      renderCurrentRoutePreserveScroll();
+      toast('Menghapus lokator...', 'info');
+      try {
+        const res = await API.call('deleteLokator', { lokator_id: l.lokator_id });
+        if (!res.success) {
+          if (prevRow) state.lokator.splice(prevIdx, 0, prevRow);
+          persistSwrState();
+          if (document.getElementById('modal-root').hidden) renderCurrentRoutePreserveScroll();
+          toast(res.message || 'Gagal menghapus lokator.', 'error');
+          return;
+        }
+        toast(res.message || 'Lokator berhasil dihapus.', 'success');
+      } catch (err) {
+        if (prevRow) state.lokator.splice(prevIdx, 0, prevRow);
+        persistSwrState();
+        if (document.getElementById('modal-root').hidden) renderCurrentRoutePreserveScroll();
+        toast('Gagal menghapus lokator. Periksa koneksi internet.', 'error');
+      }
     });
   }
 
