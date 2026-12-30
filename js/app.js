@@ -58,7 +58,7 @@ window.WMS_APP = (function () {
       prodJenis: '',
       prodLok: '',
       prodCurr: '',
-      trxTab: 'Pemasukan',
+      trxTab: 'Pengeluaran',
       mutasiJenis: 'Pindah Lokasi',
       masterTab: 'bc',
       reportTab: 'Pemasukan',
@@ -2140,9 +2140,13 @@ window.WMS_APP = (function () {
             </div>
             <div class="field-group" style="margin:0;">
               <label for="pk-mesin">${escapeHtml(I18N.t('mesinLabel'))}</label>
-              <input id="pk-mesin" type="text" list="pk-mesin-list">
+              <input id="pk-mesin" type="search" list="pk-mesin-list" placeholder="${escapeAttr(I18N.t('dataProduksiPlaceholder'))}" autocomplete="off">
               <datalist id="pk-mesin-list">
-                ${state.mesin.map(m => `<option value="${escapeAttr((m.kode_barang || '') + ' · ' + (m.sn_internal || ''))}"></option>`).join('')}
+                ${state.produksiItem.map(it => {
+                  const pl = state.produksiPl.find(p => p.id_pl === it.id_pl);
+                  const val = [it.kode_barang, it.nama_barang, pl ? pl.no_packing_list : ''].filter(Boolean).join(' · ');
+                  return `<option value="${escapeAttr(val)}"></option>`;
+                }).join('')}
               </datalist>
             </div>
           </div>
@@ -2303,9 +2307,13 @@ window.WMS_APP = (function () {
             </div>
             <div class="field-group" style="margin:0;">
               <label for="pr-mesin">${escapeHtml(I18N.t('mesinLabel'))}</label>
-              <input id="pr-mesin" type="text" list="pr-mesin-list">
+              <input id="pr-mesin" type="search" list="pr-mesin-list" placeholder="${escapeAttr(I18N.t('dataProduksiPlaceholder'))}" autocomplete="off">
               <datalist id="pr-mesin-list">
-                ${state.mesin.map(m => `<option value="${escapeAttr((m.kode_barang || '') + ' · ' + (m.sn_internal || ''))}"></option>`).join('')}
+                ${state.produksiItem.map(it => {
+                  const pl = state.produksiPl.find(p => p.id_pl === it.id_pl);
+                  const val = [it.kode_barang, it.nama_barang, pl ? pl.no_packing_list : ''].filter(Boolean).join(' · ');
+                  return `<option value="${escapeAttr(val)}"></option>`;
+                }).join('')}
               </datalist>
             </div>
           </div>
@@ -3140,7 +3148,6 @@ window.WMS_APP = (function () {
 
   function renderTransaksi(main) {
     const tabs = [
-      { id: 'Pemasukan', label: I18N.t('pemasukan'), cls: '' },
       { id: 'Pengeluaran', label: I18N.t('pengeluaran'), cls: '' },
       { id: 'Mutasi', label: I18N.t('mutasiTab'), cls: 'tab-amber' }
     ];
@@ -3151,9 +3158,9 @@ window.WMS_APP = (function () {
       tabActive = 'Mutasi';
       state.filters.trxTab = 'Mutasi';
     }
-    if (!['Pemasukan', 'Pengeluaran', 'Mutasi'].includes(tabActive)) {
-      tabActive = 'Pemasukan';
-      state.filters.trxTab = 'Pemasukan';
+    if (!['Pengeluaran', 'Mutasi'].includes(tabActive)) {
+      tabActive = 'Pengeluaran';
+      state.filters.trxTab = 'Pengeluaran';
     }
     const mutasiJenis = mutasiList.includes(state.filters.mutasiJenis) ? state.filters.mutasiJenis : 'Pindah Lokasi';
     const active = tabActive === 'Mutasi' ? mutasiJenis : tabActive;
@@ -3221,8 +3228,15 @@ window.WMS_APP = (function () {
                   <option value="JIAXING TIANXI LUGGAGE CO.,LTD"></option>
                   ${state.supplier.map(s => `<option value="${escapeAttr(s.nama_supplier || '')}"></option>`).join('')}
                 </datalist>
+              </div>
+              <div class="field-group">
+                <label for="trx-bc">${escapeHtml(I18N.t('noAjuBcLabel'))}</label>
+                <input id="trx-bc" type="search" list="trx-bc-list" value="" autocomplete="off">
+                <datalist id="trx-bc-list">
+                  ${state.dokumenBc.map(b => `<option value="${escapeAttr(b.no_aju || b.id_dokumen_bc || '')}"></option>`).join('')}
+                </datalist>
               </div>` : ''}
-            ${active === 'Pemasukan' || active === 'Pindah Lokasi' ? `
+            ${active === 'Pindah Lokasi' ? `
               <div class="field-group">
                 <label for="trx-tujuan">Lokator Tujuan *</label>
                 <select id="trx-tujuan" required>${state.lokator.map(l => `<option value="${escapeAttr(l.lokator_id)}">${escapeHtml(I18N.lokatorName(l))}</option>`).join('')}</select>
@@ -3251,11 +3265,6 @@ window.WMS_APP = (function () {
               <div class="field-group" id="trx-bengkel-lok-wrap" hidden>
                 <label for="trx-tujuan">Lokator Tujuan *</label>
                 <select id="trx-tujuan">${state.lokator.map(l => `<option value="${escapeAttr(l.lokator_id)}">${escapeHtml(I18N.lokatorName(l))}</option>`).join('')}</select>
-              </div>` : ''}
-            ${active === 'Pemasukan' ? `
-              <div class="field-group">
-                <label for="trx-bc">Dokumen Aju / BC</label>
-                <input id="trx-bc" type="text" value="">
               </div>` : ''}
             <div class="field-group">
               <label for="trx-foto">${escapeHtml(I18N.t('trxFotoLabel'))}</label>
