@@ -37,6 +37,7 @@ window.WMS_APP = (function () {
     produksiPl: [],
     produksiItem: [],
     produksiLokator: [],
+    produksiTrx: [],
     transaksi: [],
     sto: [],
     users: [],
@@ -49,6 +50,7 @@ window.WMS_APP = (function () {
       invLok: '',
       invStatus: '',
       invBc: '',
+      prodTab: 'invoice',
       prodQ: '',
       prodSumber: '',
       prodJenis: '',
@@ -241,6 +243,7 @@ window.WMS_APP = (function () {
       produksiPl: state.produksiPl,
       produksiItem: state.produksiItem,
       produksiLokator: state.produksiLokator,
+      produksiTrx: state.produksiTrx,
       transaksi: state.transaksi,
       sto: state.sto,
       docTemplates: state.docTemplates
@@ -314,6 +317,7 @@ window.WMS_APP = (function () {
     state.produksiPl = d.produksiPl || [];
     state.produksiItem = d.produksiItem || [];
     state.produksiLokator = d.produksiLokator || [];
+    state.produksiTrx = d.produksiTrx || [];
     state.transaksi = d.transaksi || [];
     state.sto = d.sto || [];
     state.docTemplates = d.docTemplates || [];
@@ -380,11 +384,11 @@ window.WMS_APP = (function () {
       ? 'pill-rusak'
       : status === 'Scrap'
         ? 'pill-scrap'
-        : status === 'Scrap Sebagian' || status === 'Dijual ke Supplier'
+        : status === 'Scrap Sebagian' || status === 'Dijual ke Supplier' || status === 'Dijual'
           ? 'pill-dijual'
-          : status === 'Di Solo'
+          : status === 'Di Solo' || status === 'Dipinjamkan' || status === 'Perbaikan' || status === 'Dipakai Produksi' || status === 'Dipakai Sebagian'
             ? 'pill-solo'
-            : status === 'Tidak Dipakai'
+            : status === 'Tidak Dipakai' || status === 'Habis Dipakai'
               ? 'pill-nonaktif'
               : 'pill-aktif';
     return `<span class="pill ${cls}">${escapeHtml(I18N.statusLabel(status))}</span>`;
@@ -1768,6 +1772,29 @@ window.WMS_APP = (function () {
   }
 
   function renderProduksi(main) {
+    const activeTab = state.filters.prodTab || 'invoice';
+    const prodTabsHtml = `
+      <div class="tabs" role="tablist" style="margin-bottom:14px;">
+        <button type="button" role="tab" class="tab-btn ${activeTab === 'invoice' ? 'active' : ''}" data-pt="invoice">${escapeHtml(I18N.t('prodTabInvoice'))}</button>
+        <button type="button" role="tab" class="tab-btn ${activeTab === 'keluar' ? 'active' : ''}" data-pt="keluar">${escapeHtml(I18N.t('prodTabKeluar'))}</button>
+        <button type="button" role="tab" class="tab-btn tab-amber ${activeTab === 'kembali' ? 'active' : ''}" data-pt="kembali">${escapeHtml(I18N.t('prodTabKembali'))}</button>
+        <button type="button" role="tab" class="tab-btn ${activeTab === 'riwayat' ? 'active' : ''}" data-pt="riwayat">${escapeHtml(I18N.t('prodTabRiwayat'))}</button>
+      </div>
+    `;
+
+    if (activeTab === 'keluar') {
+      renderProduksiKeluar(main, prodTabsHtml);
+      return;
+    }
+    if (activeTab === 'kembali') {
+      renderProduksiKembali(main, prodTabsHtml);
+      return;
+    }
+    if (activeTab === 'riwayat') {
+      renderProduksiRiwayat(main, prodTabsHtml);
+      return;
+    }
+
     const list = filteredProduksiPl();
     const showPrice = canSeePrices();
     main.innerHTML = `
@@ -1782,6 +1809,8 @@ window.WMS_APP = (function () {
             <button type="button" class="btn btn-primary" id="btn-add-pl">${escapeHtml(I18N.t('tambahPl'))}</button>
           </div>
         </div>
+
+        ${prodTabsHtml}
 
         <section class="card">
           <div class="form-grid ${showPrice ? 'form-grid-5' : 'form-grid-4'}">
@@ -1873,9 +1902,334 @@ window.WMS_APP = (function () {
       if (currEl) currEl.value = '';
       refresh();
     });
+    main.querySelectorAll('[data-pt]').forEach(btn => btn.addEventListener('click', () => {
+      state.filters.prodTab = btn.dataset.pt;
+      renderProduksi(main);
+    }));
     document.getElementById('btn-add-pl').addEventListener('click', () => openProduksiForm());
     document.getElementById('btn-prod-csv').addEventListener('click', exportProduksiCsv);
     bindActions();
+  }
+
+  function produksiItemOptionsHtml(mode) {
+    return state.produksiItem.map(it => {
+      const pl = state.produksiPl.find(p => p.id_pl === it.id_pl);
+      if (!pl) return '';
+      if (mode === 'keluar' && it.status_item === 'Scrap') return '';
+      if (mode === 'keluar' && pl.jenis_inventori === 'Consumables Product' && it.status_item === 'Habis Dipakai') return '';
+      const jenisTag = pl.jenis_inventori === 'Consumables Product' ? 'Consumables' : 'Storable';
+      return `<option value="${escapeAttr(it.id_pl + '||' + it.id_item)}" data-jenis="${escapeAttr(pl.jenis_inventori)}" data-qty="${escapeAttr(it.qty || 1)}">${escapeHtml(pl.no_packing_list)} · ${escapeHtml(it.kode_barang)} · ${escapeHtml(it.nama_barang)} [${jenisTag} · QTY: ${escapeHtml(it.qty || 0)} · ${escapeHtml(I18N.statusLabel(it.status_item || 'Aktif'))}]</option>`;
+    }).join('');
+  }
+
+  function renderProduksiKeluar(main, prodTabsHtml) {
+    const opts = produksiItemOptionsHtml('keluar');
+    main.innerHTML = `
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">${escapeHtml(I18N.t('navProduksi'))}</h1>
+          <p class="page-desc">${escapeHtml(I18N.t('prodTabKeluar'))}</p>
+        </div>
+      </div>
+      ${prodTabsHtml}
+      <section class="card" style="max-width:780px;">
+        <form id="form-prod-keluar">
+          <div class="form-grid form-grid-2">
+            <div class="field-group" style="grid-column:1 / -1;">
+              <label for="pk-item">${escapeHtml(I18N.t('pilihInvoiceBarang'))}</label>
+              <select id="pk-item" required>
+                <option value="">-- Pilih --</option>
+                ${opts}
+              </select>
+            </div>
+            <div class="field-group">
+              <label for="pk-tgl">${escapeHtml(I18N.t('trxTglLabel'))} *</label>
+              <input id="pk-tgl" type="date" required value="${new Date().toISOString().slice(0, 10)}">
+            </div>
+            <div class="field-group">
+              <label for="pk-qty">${escapeHtml(I18N.t('qty'))} *</label>
+              <input id="pk-qty" type="text" inputmode="decimal" class="tabular" required value="1">
+            </div>
+          </div>
+          <div id="pk-type-hint" class="notice-banner notice-info" hidden></div>
+          <div id="pk-storable-fields" class="form-grid form-grid-3" style="margin-bottom:12px;" hidden>
+            <div class="field-group" style="margin:0;">
+              <label for="pk-pemakai">${escapeHtml(I18N.t('pemakaiLabel'))}</label>
+              <input id="pk-pemakai" type="text">
+            </div>
+            <div class="field-group" style="margin:0;">
+              <label for="pk-lane">${escapeHtml(I18N.t('laneLabel'))}</label>
+              <input id="pk-lane" type="text" list="pk-lane-list">
+              <datalist id="pk-lane-list">
+                ${state.lokator.map(l => `<option value="${escapeAttr(l.nama_lokator)}"></option>`).join('')}
+              </datalist>
+            </div>
+            <div class="field-group" style="margin:0;">
+              <label for="pk-mesin">${escapeHtml(I18N.t('mesinLabel'))}</label>
+              <input id="pk-mesin" type="text" list="pk-mesin-list">
+              <datalist id="pk-mesin-list">
+                ${state.mesin.map(m => `<option value="${escapeAttr((m.kode_barang || '') + ' · ' + (m.sn_internal || ''))}"></option>`).join('')}
+              </datalist>
+            </div>
+          </div>
+          <div class="field-group">
+            <label for="pk-ket">${escapeHtml(I18N.t('trxKetLabel'))}</label>
+            <textarea id="pk-ket"></textarea>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;">
+            <button type="submit" class="btn btn-primary" id="pk-submit">${escapeHtml(I18N.t('simpan'))}</button>
+          </div>
+        </form>
+      </section>
+    `;
+    main.querySelectorAll('[data-pt]').forEach(btn => btn.addEventListener('click', () => {
+      state.filters.prodTab = btn.dataset.pt;
+      renderProduksi(main);
+    }));
+
+    const itemSel = document.getElementById('pk-item');
+    const qtyInp = document.getElementById('pk-qty');
+    const hintEl = document.getElementById('pk-type-hint');
+    const storableWrap = document.getElementById('pk-storable-fields');
+    const pemakaiInp = document.getElementById('pk-pemakai');
+
+    const syncType = () => {
+      const opt = itemSel.options[itemSel.selectedIndex];
+      if (!opt || !opt.value) {
+        hintEl.hidden = true;
+        storableWrap.hidden = true;
+        pemakaiInp.required = false;
+        return;
+      }
+      if (opt.dataset.qty) qtyInp.value = opt.dataset.qty;
+      const isCons = opt.dataset.jenis === 'Consumables Product';
+      hintEl.hidden = false;
+      hintEl.innerHTML = `<span>${escapeHtml(isCons ? I18N.t('consumableHint') : I18N.t('storableHint'))}</span>`;
+      storableWrap.hidden = isCons;
+      pemakaiInp.required = !isCons;
+    };
+    itemSel.addEventListener('change', syncType);
+
+    document.getElementById('form-prod-keluar').addEventListener('submit', async e => {
+      e.preventDefault();
+      if (!itemSel.value) { toast('Pilih barang terlebih dahulu.', 'error'); return; }
+      const [idPl, idItem] = itemSel.value.split('||');
+      const opt = itemSel.options[itemSel.selectedIndex];
+      const isCons = opt && opt.dataset.jenis === 'Consumables Product';
+      const pemakai = pemakaiInp.value.trim();
+      if (!isCons && !pemakai) { toast('Nama pemakai wajib diisi untuk barang Storable Product.', 'error'); return; }
+      const payload = {
+        jenis_proses: 'Ke Produksi',
+        id_pl: idPl,
+        id_item: idItem,
+        tanggal: document.getElementById('pk-tgl').value,
+        qty: parsePriceInput(qtyInp.value) || 1,
+        pemakai,
+        lane: document.getElementById('pk-lane').value.trim(),
+        mesin: document.getElementById('pk-mesin').value.trim(),
+        keterangan: document.getElementById('pk-ket').value.trim()
+      };
+      const btn = document.getElementById('pk-submit');
+      btn.disabled = true;
+      try {
+        if (state.preview) {
+          const it = state.produksiItem.find(x => x.id_item === idItem);
+          const pl = state.produksiPl.find(x => x.id_pl === idPl);
+          if (it) it.status_item = isCons ? 'Habis Dipakai' : 'Dipakai Produksi';
+          if (pl) pl.status_pl = isCons ? 'Habis Dipakai' : 'Dipakai Produksi';
+          state.produksiTrx.unshift({ id_ptrx: 'PTRX-' + Date.now(), no_invoice: pl ? pl.no_packing_list : '', kode_barang: it ? it.kode_barang : '', nama_barang: it ? it.nama_barang : '', jenis_inventori: pl ? pl.jenis_inventori : '', gudang_tujuan: 'Produksi', ...payload });
+          toast('Diproses ke produksi (pratinjau).', 'success');
+          renderProduksiKeluar(main, prodTabsHtml);
+          return;
+        }
+        const res = await API.call('saveProduksiTrx', payload);
+        if (!res.success) { toast(res.message || 'Gagal memproses ke produksi.', 'error'); return; }
+        const it = state.produksiItem.find(x => x.id_item === idItem);
+        const pl = state.produksiPl.find(x => x.id_pl === idPl);
+        if (it && res.data) it.status_item = res.data.status_item;
+        if (pl && res.data) pl.status_pl = res.data.status_pl;
+        if (res.data && res.data.trx) state.produksiTrx.unshift(res.data.trx);
+        persistSwrState();
+        toast(res.message || 'Berhasil diproses ke produksi.', 'success');
+        renderProduksiKeluar(main, prodTabsHtml);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
+  }
+
+  function renderProduksiKembali(main, prodTabsHtml) {
+    const opts = produksiItemOptionsHtml('kembali');
+    main.innerHTML = `
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">${escapeHtml(I18N.t('navProduksi'))}</h1>
+          <p class="page-desc">${escapeHtml(I18N.t('prodTabKembali'))}</p>
+        </div>
+      </div>
+      ${prodTabsHtml}
+      <section class="card" style="max-width:780px;">
+        <form id="form-prod-kembali">
+          <div class="form-grid form-grid-2">
+            <div class="field-group" style="grid-column:1 / -1;">
+              <label for="pr-item">${escapeHtml(I18N.t('pilihInvoiceBarang'))}</label>
+              <select id="pr-item" required>
+                <option value="">-- Pilih --</option>
+                ${opts}
+              </select>
+            </div>
+            <div class="field-group">
+              <label for="pr-kondisi">${escapeHtml(I18N.t('kondisiKembaliLabel'))}</label>
+              <select id="pr-kondisi" required>
+                <option value="Rusak">${escapeHtml(I18N.t('kondisiRusak'))}</option>
+                <option value="Reject">${escapeHtml(I18N.t('kondisiReject'))}</option>
+                <option value="Kelebihan">${escapeHtml(I18N.t('kondisiKelebihan'))}</option>
+              </select>
+            </div>
+            <div class="field-group">
+              <label for="pr-tgl">${escapeHtml(I18N.t('tglPengembalian'))} *</label>
+              <input id="pr-tgl" type="date" required value="${new Date().toISOString().slice(0, 10)}">
+            </div>
+            <div class="field-group">
+              <label for="pr-qty">${escapeHtml(I18N.t('qty'))} *</label>
+              <input id="pr-qty" type="text" inputmode="decimal" class="tabular" required value="1">
+            </div>
+          </div>
+          <div class="field-group">
+            <label for="pr-ket">${escapeHtml(I18N.t('alasanRusak'))}</label>
+            <textarea id="pr-ket"></textarea>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;">
+            <button type="submit" class="btn btn-danger" id="pr-submit">${escapeHtml(I18N.t('simpan'))}</button>
+          </div>
+        </form>
+      </section>
+    `;
+    main.querySelectorAll('[data-pt]').forEach(btn => btn.addEventListener('click', () => {
+      state.filters.prodTab = btn.dataset.pt;
+      renderProduksi(main);
+    }));
+
+    const itemSel = document.getElementById('pr-item');
+    const qtyInp = document.getElementById('pr-qty');
+    itemSel.addEventListener('change', () => {
+      const opt = itemSel.options[itemSel.selectedIndex];
+      if (opt && opt.dataset.qty) qtyInp.value = opt.dataset.qty;
+    });
+
+    document.getElementById('form-prod-kembali').addEventListener('submit', async e => {
+      e.preventDefault();
+      if (!itemSel.value) { toast('Pilih barang terlebih dahulu.', 'error'); return; }
+      const [idPl, idItem] = itemSel.value.split('||');
+      const kondisi = document.getElementById('pr-kondisi').value;
+      const payload = {
+        jenis_proses: 'Pengembalian',
+        id_pl: idPl,
+        id_item: idItem,
+        kondisi_kembali: kondisi,
+        tanggal: document.getElementById('pr-tgl').value,
+        qty: parsePriceInput(qtyInp.value) || 1,
+        keterangan: document.getElementById('pr-ket').value.trim()
+      };
+      const btn = document.getElementById('pr-submit');
+      btn.disabled = true;
+      try {
+        if (state.preview) {
+          const it = state.produksiItem.find(x => x.id_item === idItem);
+          const pl = state.produksiPl.find(x => x.id_pl === idPl);
+          const st = kondisi === 'Kelebihan' ? 'Aktif' : 'Scrap';
+          if (it) it.status_item = st;
+          if (pl) pl.status_pl = st;
+          state.produksiTrx.unshift({ id_ptrx: 'PTRX-' + Date.now(), no_invoice: pl ? pl.no_packing_list : '', kode_barang: it ? it.kode_barang : '', nama_barang: it ? it.nama_barang : '', jenis_inventori: pl ? pl.jenis_inventori : '', gudang_tujuan: kondisi === 'Kelebihan' ? 'Inventori' : 'SCRAP', ...payload });
+          toast('Pengembalian dicatat (pratinjau).', 'success');
+          renderProduksiKembali(main, prodTabsHtml);
+          return;
+        }
+        const res = await API.call('saveProduksiTrx', payload);
+        if (!res.success) { toast(res.message || 'Gagal mencatat pengembalian.', 'error'); return; }
+        const it = state.produksiItem.find(x => x.id_item === idItem);
+        const pl = state.produksiPl.find(x => x.id_pl === idPl);
+        if (it && res.data) it.status_item = res.data.status_item;
+        if (pl && res.data) pl.status_pl = res.data.status_pl;
+        if (res.data && res.data.trx) state.produksiTrx.unshift(res.data.trx);
+        persistSwrState();
+        toast(res.message || 'Pengembalian berhasil disimpan.', 'success');
+        renderProduksiKembali(main, prodTabsHtml);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
+  }
+
+  function exportProduksiTrxCsv() {
+    if (!state.produksiTrx.length) { toast('Belum ada riwayat produksi untuk diunduh.', 'warning'); return; }
+    const header = ['No', 'Tanggal', 'Jenis Proses', 'No Invoice', 'Kode Barang', 'Nama Barang', 'Jenis Inventori', 'QTY', 'Kondisi Kembali', 'Gudang Tujuan', 'Pemakai', 'Lane', 'Mesin', 'Keterangan', 'Dibuat Oleh'];
+    const rows = [header];
+    state.produksiTrx.forEach((t, i) => {
+      rows.push([i + 1, t.tanggal || '', t.jenis_proses || '', t.no_invoice || '', t.kode_barang || '', t.nama_barang || '', t.jenis_inventori || '', t.qty || 0, t.kondisi_kembali || '', t.gudang_tujuan || '', t.pemakai || '', t.lane || '', t.mesin || '', t.keterangan || '', t.dibuat_oleh || '']);
+    });
+    const csv = '\uFEFF' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `WMS_Report_Produksi_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    toast('Report Produksi CSV diunduh.', 'success');
+  }
+
+  function renderProduksiRiwayat(main, prodTabsHtml) {
+    const rows = state.produksiTrx.map((t, i) => `
+      <tr>
+        <td class="tabular">${i + 1}</td>
+        <td class="tabular">${escapeHtml(t.tanggal || '-')}</td>
+        <td><strong>${escapeHtml(t.jenis_proses || '-')}</strong>${t.kondisi_kembali ? `<div style="font-size:11px;color:#475569;">${escapeHtml(t.kondisi_kembali)}</div>` : ''}</td>
+        <td class="tabular">${escapeHtml(t.no_invoice || '-')}</td>
+        <td><strong class="tabular">${escapeHtml(t.kode_barang || '')}</strong><div style="font-size:11px;color:#475569;">${escapeHtml(t.nama_barang || '')}</div></td>
+        <td>${escapeHtml(t.jenis_inventori === 'Consumables Product' ? I18N.t('optConsumables') : I18N.t('optStorable'))}</td>
+        <td class="tabular"><strong>${escapeHtml(t.qty || 0)}</strong></td>
+        <td><span class="pill ${t.gudang_tujuan === 'SCRAP' ? 'pill-scrap' : t.gudang_tujuan === 'Inventori' ? 'pill-aktif' : 'pill-solo'}">${escapeHtml(t.gudang_tujuan || '-')}</span></td>
+        <td style="font-size:12px;">${[t.pemakai, t.lane, t.mesin].filter(Boolean).map(escapeHtml).join(' · ') || '-'}</td>
+        <td style="font-size:12px;">${escapeHtml(t.keterangan || '-')}</td>
+      </tr>
+    `).join('');
+
+    main.innerHTML = `
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">${escapeHtml(I18N.t('navProduksi'))}</h1>
+          <p class="page-desc">${escapeHtml(I18N.t('prodTabRiwayat'))}</p>
+        </div>
+        <div class="page-actions">
+          <button type="button" class="btn btn-primary" id="btn-prod-trx-csv">${escapeHtml(I18N.t('exportReportProd'))}</button>
+        </div>
+      </div>
+      ${prodTabsHtml}
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>No</th>
+              <th>Tanggal</th>
+              <th>Proses</th>
+              <th>${escapeHtml(I18N.t('noPl'))}</th>
+              <th>${escapeHtml(I18N.t('barangFieldLabel'))}</th>
+              <th>${escapeHtml(I18N.t('jenisInvProd'))}</th>
+              <th>${escapeHtml(I18N.t('qty'))}</th>
+              <th>Gudang Tujuan</th>
+              <th>Pemakai / Lane / Mesin</th>
+              <th>Keterangan</th>
+            </tr>
+          </thead>
+          <tbody>${rows || `<tr><td colspan="10">Belum ada riwayat pergerakan barang produksi.</td></tr>`}</tbody>
+        </table>
+      </div>
+    `;
+    main.querySelectorAll('[data-pt]').forEach(btn => btn.addEventListener('click', () => {
+      state.filters.prodTab = btn.dataset.pt;
+      renderProduksi(main);
+    }));
+    document.getElementById('btn-prod-trx-csv').addEventListener('click', exportProduksiTrxCsv);
   }
 
   function exportProduksiCsv() {
@@ -2142,11 +2496,14 @@ window.WMS_APP = (function () {
               </select>
             </div>
             <div class="field-group" style="margin:0;grid-column:1 / -1;">
-              <label for="pl-lok">${escapeHtml(I18N.t('lokator'))}</label>
-              <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                <input id="pl-lok" type="text" list="pl-lok-list" style="flex:1;min-width:180px;" value="${escapeAttr(pl.lokator || '')}" placeholder="Ketik atau pilih lokator...">
-                <button type="button" class="btn btn-secondary btn-sm" id="btn-pl-lok-save">${escapeHtml(I18N.t('saveLokBtn'))}</button>
+              <label for="pl-lok-select">${escapeHtml(I18N.t('lokator'))}</label>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+                <select id="pl-lok-select" style="flex:1;min-width:180px;"></select>
                 <button type="button" class="btn btn-danger-outline btn-sm" id="btn-pl-lok-del">${escapeHtml(I18N.t('delLokBtn'))}</button>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <input id="pl-lok" type="text" list="pl-lok-list" style="flex:1;min-width:180px;" value="${escapeAttr(pl.lokator || '')}" placeholder="${escapeAttr(I18N.t('atauManualLok'))}">
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-pl-lok-save">${escapeHtml(I18N.t('saveLokBtn'))}</button>
               </div>
               <datalist id="pl-lok-list"></datalist>
               <span class="pl-zh-hint">${escapeHtml(I18N.t('prodLokHint'))}</span>
@@ -2321,12 +2678,23 @@ window.WMS_APP = (function () {
       }
     });
     const plLokInp = document.getElementById('pl-lok');
+    const plLokSel = document.getElementById('pl-lok-select');
     const plLokList = document.getElementById('pl-lok-list');
     const refreshLokDatalist = () => {
-      if (!plLokList) return;
-      plLokList.innerHTML = allProduksiLokatorNames().map(n => `<option value="${escapeAttr(n)}"></option>`).join('');
+      const names = allProduksiLokatorNames();
+      const curVal = plLokInp.value.trim();
+      if (plLokList) plLokList.innerHTML = names.map(n => `<option value="${escapeAttr(n)}"></option>`).join('');
+      if (plLokSel) {
+        plLokSel.innerHTML = `<option value="">${escapeHtml(I18N.t('pilihLokatorDrop'))}</option>` +
+          names.map(n => `<option value="${escapeAttr(n)}" ${curVal.toLowerCase() === n.toLowerCase() ? 'selected' : ''}>${escapeHtml(n)}</option>`).join('');
+      }
     };
     refreshLokDatalist();
+    if (plLokSel) {
+      plLokSel.addEventListener('change', () => {
+        if (plLokSel.value) plLokInp.value = plLokSel.value;
+      });
+    }
 
     document.getElementById('btn-pl-lok-save').addEventListener('click', async () => {
       const nama = plLokInp.value.trim();
@@ -2588,6 +2956,25 @@ window.WMS_APP = (function () {
               <label for="trx-qty">${escapeHtml(I18N.t('qty'))} *</label>
               <input id="trx-qty" type="number" min="1" value="1" required>
             </div>
+            ${active === 'Pengeluaran' ? `
+              <div class="field-group">
+                <label for="trx-out-opsi">${escapeHtml(I18N.t('opsiPengeluaranLabel'))}</label>
+                <select id="trx-out-opsi">
+                  <option value="">-- ${escapeHtml(I18N.t('opsiPengeluaranLabel'))} --</option>
+                  <option value="Dijual">${escapeHtml(I18N.t('opsiDijual'))}</option>
+                  <option value="Dipinjamkan">${escapeHtml(I18N.t('opsiDipinjamkan'))}</option>
+                  <option value="Perbaikan">${escapeHtml(I18N.t('opsiPerbaikan'))}</option>
+                </select>
+              </div>
+              <div class="field-group">
+                <label for="trx-out-sup">${escapeHtml(I18N.t('namaSupplierLabel'))}</label>
+                <input id="trx-out-sup" type="text" list="trx-sup-list" placeholder="Macro Fai / JIAXING...">
+                <datalist id="trx-sup-list">
+                  <option value="Macro Fai"></option>
+                  <option value="JIAXING TIANXI LUGGAGE CO.,LTD"></option>
+                  ${state.supplier.map(s => `<option value="${escapeAttr(s.nama_supplier || '')}"></option>`).join('')}
+                </datalist>
+              </div>` : ''}
             ${active === 'Pemasukan' || active === 'Pindah Lokasi' ? `
               <div class="field-group">
                 <label for="trx-tujuan">Lokator Tujuan *</label>
@@ -2675,9 +3062,17 @@ window.WMS_APP = (function () {
       const opsiBengkel = document.getElementById('trx-bengkel-opsi') ? document.getElementById('trx-bengkel-opsi').value : 'rusak';
       const jualKeSup = document.getElementById('trx-jual-sup') ? document.getElementById('trx-jual-sup').checked : false;
       const pembeliNama = document.getElementById('trx-pembeli') ? document.getElementById('trx-pembeli').value.trim() : '';
+      const opsiPengeluaran = document.getElementById('trx-out-opsi') ? document.getElementById('trx-out-opsi').value : '';
+      const namaSupplierOut = document.getElementById('trx-out-sup') ? document.getElementById('trx-out-sup').value.trim() : '';
       let ketText = document.getElementById('trx-ket').value.trim();
       if (isBengkel && jualKeSup && pembeliNama) {
         ketText = (ketText ? ketText + ' | ' : '') + 'Dijual ke: ' + pembeliNama;
+      }
+      if (active === 'Pengeluaran') {
+        const extra = [];
+        if (opsiPengeluaran) extra.push('Jenis: ' + opsiPengeluaran);
+        if (namaSupplierOut) extra.push('Supplier: ' + namaSupplierOut);
+        if (extra.length) ketText = (ketText ? ketText + ' | ' : '') + extra.join(' · ');
       }
 
       const payload = {
@@ -2688,6 +3083,8 @@ window.WMS_APP = (function () {
         lokator_tujuan: document.getElementById('trx-tujuan') ? document.getElementById('trx-tujuan').value : (isSolo ? 'LOK-SLO' : target.lokator_id),
         opsi_bengkel: opsiBengkel,
         jual_ke_supplier: jualKeSup,
+        opsi_pengeluaran: opsiPengeluaran,
+        nama_supplier: namaSupplierOut,
         id_dokumen_bc: document.getElementById('trx-bc') ? document.getElementById('trx-bc').value.trim() : '',
         keterangan: ketText
       };
@@ -2727,14 +3124,35 @@ window.WMS_APP = (function () {
           dibuat_oleh: state.user.username
         });
         toast('Transaksi dicatat (pratinjau).', 'success');
-        renderDashboard(main);
+        if (active === 'Pengeluaran' && opsiPengeluaran) target.status_kondisi = opsiPengeluaran;
+        renderTransaksi(main);
         return;
       }
 
       const res = await API.call('saveTransaksi', payload);
       if (!res.success) { toast(res.message, 'error'); return; }
+      if (res.data) {
+        if (res.data.stokBaru !== undefined) target.qty = res.data.stokBaru;
+        if (res.data.lokatorBaru) target.lokator_id = res.data.lokatorBaru;
+        if (res.data.statusBaru) target.status_kondisi = res.data.statusBaru;
+      }
+      state.transaksi.unshift({
+        id_transaksi: (res.data && res.data.id_transaksi) || ('TRX-' + Date.now()),
+        tanggal: payload.tanggal,
+        jenis_transaksi: active,
+        id_mesin: target.id_mesin,
+        kode_barang: target.kode_barang,
+        sn_internal: target.sn_internal,
+        qty,
+        lokator_asal: target.lokator_id,
+        lokator_tujuan: (res.data && res.data.lokatorBaru) || payload.lokator_tujuan,
+        keterangan: payload.keterangan,
+        dibuat_oleh: (state.user && state.user.username) || ''
+      });
+      persistSwrState();
       toast(res.message, 'success');
-      await bootFromServer();
+      renderTransaksi(main);
+      bootFromServer({ silent: true, skipRender: true });
     });
   }
 
