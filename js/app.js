@@ -3569,7 +3569,7 @@ window.WMS_APP = (function () {
           <button type="button" class="btn btn-primary" id="btn-add-bc">Tambah Dokumen BC</button>
         </div>
         <div class="table-wrap"><table>
-          <thead><tr><th>Jenis BC</th><th>No. Aju</th><th>Tgl Aju</th><th>No. Pendaftaran</th><th>Tgl BC</th><th>ATA</th><th>Supplier</th>${showPrice ? '<th>Harga Total (Owner/Manajer)</th>' : ''}</tr></thead>
+          <thead><tr><th>Jenis BC</th><th>No. Aju</th><th>Tgl Aju</th><th>No. Pendaftaran</th><th>Tgl BC</th><th>ATA</th><th>Supplier</th>${showPrice ? '<th>Harga Total (Owner/Manajer)</th>' : ''}<th>Aksi</th></tr></thead>
           <tbody>${state.dokumenBc.map(b => `
             <tr>
               <td>${bcPill(b.jenis_bc)}</td>
@@ -3580,11 +3580,16 @@ window.WMS_APP = (function () {
               <td class="tabular">${escapeHtml(b.ata)}</td>
               <td>${escapeHtml(supplierTextLabel(b.id_supplier))}</td>
               ${showPrice ? `<td class="tabular"><strong>${escapeHtml(formatMoney(b.harga_total_usd, b.harga_total_idr))}</strong></td>` : ''}
-            </tr>`).join('') || `<tr><td colspan="${showPrice ? 8 : 7}">Belum ada dokumen BC.</td></tr>`}
+              <td><button type="button" class="btn btn-secondary btn-sm" data-edit-bc="${escapeAttr(b.id_dokumen_bc)}">Edit</button></td>
+            </tr>`).join('') || `<tr><td colspan="${showPrice ? 9 : 8}">Belum ada dokumen BC.</td></tr>`}
           </tbody>
         </table></div>
       `;
-      document.getElementById('btn-add-bc').addEventListener('click', openBcForm);
+      document.getElementById('btn-add-bc').addEventListener('click', () => openBcForm());
+      body.querySelectorAll('[data-edit-bc]').forEach(btn => btn.addEventListener('click', () => {
+        const b = state.dokumenBc.find(x => x.id_dokumen_bc === btn.dataset.editBc);
+        if (b) openBcForm(b);
+      }));
     }
   }
 
@@ -3764,37 +3769,44 @@ window.WMS_APP = (function () {
     });
   }
 
-  function openBcForm() {
+  function openBcForm(existing) {
+    const isEdit = !!(existing && existing.id_dokumen_bc);
+    const b = isEdit ? existing : {};
     const showPrice = canSeePrices();
-    openModal('Tambah Dokumen Aju / BC', `
+    const curJenis = b.jenis_bc === 'BC 4.0' ? 'BC 4.0' : 'BC 2.3';
+    openModal(isEdit ? `Edit Dokumen Aju / BC: ${b.no_aju || ''}` : 'Tambah Dokumen Aju / BC', `
       <form id="form-bc">
         <div class="form-grid form-grid-2">
-          <div class="field-group"><label for="fb-jenis">Jenis BC</label><select id="fb-jenis"><option value="BC 2.3">BC 2.3 (Import - USD)</option><option value="BC 4.0">BC 4.0 (Lokal - IDR)</option></select></div>
-          <div class="field-group"><label for="fb-aju">No. Aju *</label><input id="fb-aju" type="text" required></div>
-          <div class="field-group"><label for="fb-tgl-aju">Tgl Aju</label><input id="fb-tgl-aju" type="date"></div>
-          <div class="field-group"><label for="fb-daftar">No. Pendaftaran</label><input id="fb-daftar" type="text"></div>
-          <div class="field-group"><label for="fb-tgl-bc">Tgl BC</label><input id="fb-tgl-bc" type="date"></div>
-          <div class="field-group"><label for="fb-ata">ATA (Kedatangan Aktual)</label><input id="fb-ata" type="date"></div>
+          <div class="field-group"><label for="fb-jenis">Jenis BC</label><select id="fb-jenis"><option value="BC 2.3" ${curJenis === 'BC 2.3' ? 'selected' : ''}>BC 2.3 (Import - USD)</option><option value="BC 4.0" ${curJenis === 'BC 4.0' ? 'selected' : ''}>BC 4.0 (Lokal - IDR)</option></select></div>
+          <div class="field-group"><label for="fb-aju">No. Aju *</label><input id="fb-aju" type="text" required value="${escapeAttr(b.no_aju || '')}"></div>
+          <div class="field-group"><label for="fb-tgl-aju">Tgl Aju</label><input id="fb-tgl-aju" type="date" value="${escapeAttr(b.tgl_aju || '')}"></div>
+          <div class="field-group"><label for="fb-daftar">No. Pendaftaran</label><input id="fb-daftar" type="text" value="${escapeAttr(b.no_pendaftaran || '')}"></div>
+          <div class="field-group"><label for="fb-tgl-bc">Tgl BC</label><input id="fb-tgl-bc" type="date" value="${escapeAttr(b.tgl_bc || '')}"></div>
+          <div class="field-group"><label for="fb-ata">ATA (Kedatangan Aktual)</label><input id="fb-ata" type="date" value="${escapeAttr(b.ata || '')}"></div>
           <div class="field-group">
             <label for="fb-sup">Supplier</label>
-            <input id="fb-sup" type="text" value="">
+            <input id="fb-sup" type="text" value="${escapeAttr(b.id_supplier || '')}">
           </div>
         </div>
         ${showPrice ? `
           <div class="price-gate-box">
             <div class="price-gate-head"><span>Nilai Total Dokumen</span><span class="pill pill-lock">${escapeHtml(I18N.t('ownerManagerOnly'))}</span></div>
-            <div id="fb-price-bc23" class="form-grid form-grid-2">
-              <div class="field-group" style="margin:0;"><label for="fb-usd">Total USD (BC 2.3 Import)</label><input id="fb-usd" type="text" inputmode="decimal" class="tabular" placeholder="Contoh: 50245,75" value="0"></div>
-              <div class="field-group" style="margin:0;"><label for="fb-idr-23">Total IDR (BC 2.3 Import)</label><input id="fb-idr-23" type="text" inputmode="decimal" class="tabular" placeholder="Contoh: 829494705,50" value="0"></div>
+            <div id="fb-price-bc23" class="form-grid form-grid-2" ${curJenis === 'BC 2.3' ? '' : 'hidden'}>
+              <div class="field-group" style="margin:0;"><label for="fb-usd">Total USD (BC 2.3 Import)</label><input id="fb-usd" type="text" inputmode="decimal" class="tabular" placeholder="Contoh: 50245,75" value="${escapeAttr(curJenis === 'BC 2.3' ? formatPriceInput(b.harga_total_usd) : '0')}"></div>
+              <div class="field-group" style="margin:0;"><label for="fb-idr-23">Total IDR (BC 2.3 Import)</label><input id="fb-idr-23" type="text" inputmode="decimal" class="tabular" placeholder="Contoh: 829494705,50" value="${escapeAttr(curJenis === 'BC 2.3' ? formatPriceInput(b.harga_total_idr) : '0')}"></div>
             </div>
-            <div id="fb-price-bc40" class="form-grid" hidden>
-              <div class="field-group" style="margin:0;max-width:340px;"><label for="fb-idr-40">Total IDR (BC 4.0 Lokal)</label><input id="fb-idr-40" type="text" inputmode="decimal" class="tabular" placeholder="Contoh: 15000000,50" value="0"></div>
+            <div id="fb-price-bc40" class="form-grid" ${curJenis === 'BC 4.0' ? '' : 'hidden'}>
+              <div class="field-group" style="margin:0;max-width:340px;"><label for="fb-idr-40">Total IDR (BC 4.0 Lokal)</label><input id="fb-idr-40" type="text" inputmode="decimal" class="tabular" placeholder="Contoh: 15000000,50" value="${escapeAttr(curJenis === 'BC 4.0' ? formatPriceInput(b.harga_total_idr) : '0')}"></div>
             </div>
             <p style="margin:8px 0 0;font-size:12px;color:#475569;">Bisa memakai tanda koma (,) atau titik (.) untuk angka desimal.</p>
           </div>` : ''}
-        <div style="display:flex;justify-content:flex-end;margin-top:14px;"><button type="submit" class="btn btn-primary">${escapeHtml(I18N.t('simpan'))}</button></div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+          <button type="button" class="btn btn-secondary" id="fb-cancel">${escapeHtml(I18N.t('batal'))}</button>
+          <button type="submit" class="btn btn-primary">${escapeHtml(I18N.t('simpan'))}</button>
+        </div>
       </form>
     `);
+    document.getElementById('fb-cancel').addEventListener('click', closeModal);
     const fbJenisEl = document.getElementById('fb-jenis');
     if (showPrice && fbJenisEl) {
       fbJenisEl.addEventListener('change', () => {
@@ -3807,6 +3819,7 @@ window.WMS_APP = (function () {
       e.preventDefault();
       const jenis = document.getElementById('fb-jenis').value;
       const payload = {
+        id_dokumen_bc: isEdit ? b.id_dokumen_bc : '',
         jenis_bc: jenis,
         no_aju: document.getElementById('fb-aju').value.trim(),
         tgl_aju: document.getElementById('fb-tgl-aju').value,
@@ -3836,15 +3849,20 @@ window.WMS_APP = (function () {
         }
       }
       if (state.preview) {
-        state.dokumenBc.push({ ...payload, id_dokumen_bc: 'BC-' + Date.now(), mata_uang: jenis === 'BC 2.3' ? 'USD' : 'IDR' });
-        toast('Dokumen BC ditambahkan (pratinjau).', 'success');
+        if (isEdit) {
+          Object.assign(existing, { ...payload, mata_uang: jenis === 'BC 2.3' ? 'USD' : 'IDR' });
+          toast('Dokumen BC diperbarui (pratinjau).', 'success');
+        } else {
+          state.dokumenBc.push({ ...payload, id_dokumen_bc: 'BC-' + Date.now(), mata_uang: jenis === 'BC 2.3' ? 'USD' : 'IDR' });
+          toast('Dokumen BC ditambahkan (pratinjau).', 'success');
+        }
         closeModal();
-        renderCurrentRoute();
+        renderCurrentRoutePreserveScroll();
         return;
       }
       const res = await API.call('saveDokumenBc', payload);
       if (!res.success) { toast(res.message, 'error'); return; }
-      toast(res.message, 'success');
+      toast(res.message || (isEdit ? 'Dokumen BC diperbarui.' : 'Dokumen BC ditambahkan.'), 'success');
       closeModal();
       await bootFromServer();
     });
@@ -4229,39 +4247,89 @@ window.WMS_APP = (function () {
 
   function renderLaporan(main) {
     const tab = state.filters.reportTab;
-    const tabs = ['Pemasukan', 'Pengeluaran', 'Stok per Lokator', 'Ke Solo', 'Rusak', 'Tidak Dipakai', 'STO'];
+    const tabs = ['Stok Inventori Mesin', 'Pemasukan', 'Pengeluaran', 'Stok per Lokator', 'Ke Solo', 'Rusak', 'Tidak Dipakai', 'STO'];
     const showPrice = canSeePrices();
     let cols = [];
     let rows = [];
+    let rawRows = [];
 
-    if (tab === 'Stok per Lokator') {
+    if (tab === 'Stok Inventori Mesin') {
+      cols = ['Kode', 'Nama Mesin', 'SN Internal', 'SN Original', 'Tipe', 'Merek', 'Lokator', 'QTY', 'Satuan', 'Status', 'Dokumen BC'];
+      if (showPrice) cols.push('Harga USD', 'Harga IDR');
+      state.mesin.forEach(m => {
+        const bc = bcById(m.id_dokumen_bc);
+        const bcLabel = bc ? `${bc.jenis_bc} · ${bc.no_aju}` : (m.id_dokumen_bc || '-');
+        const base = [m.kode_barang, m.nama_indonesia || m.nama_barang, m.sn_internal || '-', m.sn_original || '-', m.tipe || '-', m.merek || '-', lokLabel(m.lokator_id), Number(m.qty) || 0, m.satuan || '', I18N.statusLabel(m.status_kondisi), bcLabel];
+        if (showPrice) {
+          const usdNum = Number(m.harga_usd) || 0;
+          const idrNum = Number(m.harga_idr) || 0;
+          rows.push([...base, usdNum > 0 ? '$' + formatUsdNumber(usdNum) : '0', idrNum > 0 ? 'Rp ' + formatIdrNumber(idrNum) : '0']);
+          rawRows.push([...base, usdNum, idrNum]);
+        } else {
+          rows.push(base);
+          rawRows.push(base);
+        }
+      });
+    } else if (tab === 'Stok per Lokator') {
       cols = ['Kode', 'Nama Mesin', 'SN Internal', 'Lokator', 'QTY', 'Status'];
-      if (showPrice) cols.push('Harga');
-      rows = state.mesin.map(m => {
-        const r = [m.kode_barang, m.nama_indonesia || m.nama_barang, m.sn_internal, lokLabel(m.lokator_id), m.qty, I18N.statusLabel(m.status_kondisi)];
-        if (showPrice) r.push(formatMoney(m.harga_usd, m.harga_idr));
-        return r;
+      if (showPrice) cols.push('Harga USD', 'Harga IDR');
+      state.mesin.forEach(m => {
+        const base = [m.kode_barang, m.nama_indonesia || m.nama_barang, m.sn_internal, lokLabel(m.lokator_id), Number(m.qty) || 0, I18N.statusLabel(m.status_kondisi)];
+        if (showPrice) {
+          const usdNum = Number(m.harga_usd) || 0;
+          const idrNum = Number(m.harga_idr) || 0;
+          rows.push([...base, usdNum > 0 ? '$' + formatUsdNumber(usdNum) : '0', idrNum > 0 ? 'Rp ' + formatIdrNumber(idrNum) : '0']);
+          rawRows.push([...base, usdNum, idrNum]);
+        } else {
+          rows.push(base);
+          rawRows.push(base);
+        }
       });
     } else if (tab === 'Rusak') {
       cols = ['Kode', 'Nama Mesin', 'SN Internal', 'Lokator', 'QTY'];
-      rows = state.mesin.filter(m => m.status_kondisi === 'Rusak' || m.lokator_id === 'LOK-RSK')
-        .map(m => [m.kode_barang, m.nama_indonesia || m.nama_barang, m.sn_internal, lokLabel(m.lokator_id), m.qty]);
+      if (showPrice) cols.push('Harga USD', 'Harga IDR');
+      state.mesin.filter(m => m.status_kondisi === 'Rusak' || m.lokator_id === 'LOK-RSK').forEach(m => {
+        const base = [m.kode_barang, m.nama_indonesia || m.nama_barang, m.sn_internal, lokLabel(m.lokator_id), Number(m.qty) || 0];
+        if (showPrice) {
+          const usdNum = Number(m.harga_usd) || 0;
+          const idrNum = Number(m.harga_idr) || 0;
+          rows.push([...base, usdNum > 0 ? '$' + formatUsdNumber(usdNum) : '0', idrNum > 0 ? 'Rp ' + formatIdrNumber(idrNum) : '0']);
+          rawRows.push([...base, usdNum, idrNum]);
+        } else {
+          rows.push(base);
+          rawRows.push(base);
+        }
+      });
     } else if (tab === 'Tidak Dipakai') {
       cols = ['Kode', 'Nama Mesin', 'SN Internal', 'Lokator', 'QTY'];
-      rows = state.mesin.filter(m => m.status_kondisi === 'Tidak Dipakai')
-        .map(m => [m.kode_barang, m.nama_indonesia || m.nama_barang, m.sn_internal, lokLabel(m.lokator_id), m.qty]);
+      if (showPrice) cols.push('Harga USD', 'Harga IDR');
+      state.mesin.filter(m => m.status_kondisi === 'Tidak Dipakai').forEach(m => {
+        const base = [m.kode_barang, m.nama_indonesia || m.nama_barang, m.sn_internal, lokLabel(m.lokator_id), Number(m.qty) || 0];
+        if (showPrice) {
+          const usdNum = Number(m.harga_usd) || 0;
+          const idrNum = Number(m.harga_idr) || 0;
+          rows.push([...base, usdNum > 0 ? '$' + formatUsdNumber(usdNum) : '0', idrNum > 0 ? 'Rp ' + formatIdrNumber(idrNum) : '0']);
+          rawRows.push([...base, usdNum, idrNum]);
+        } else {
+          rows.push(base);
+          rawRows.push(base);
+        }
+      });
     } else if (tab === 'STO') {
       cols = ['ID STO', 'Tanggal', 'Kode', 'SN Internal', 'Lokator', 'Sistem', 'Fisik', 'Selisih', 'Status'];
       rows = state.sto.map(s => [s.id_sto, s.tanggal_sto, s.kode_barang, s.sn_internal, lokLabel(s.lokator_id), s.stok_sistem, s.stok_fisik, s.selisih, s.status_approval]);
+      rawRows = rows;
     } else {
       cols = ['ID Transaksi', 'Tanggal', 'Jenis', 'Kode', 'SN Internal', 'Asal', 'Tujuan', 'QTY', 'Keterangan'];
       rows = state.transaksi
         .filter(t => tab === 'Ke Solo' ? (t.jenis_transaksi === 'Ke Solo' || t.lokator_tujuan === 'LOK-SLO') : t.jenis_transaksi === tab)
         .map(t => [t.id_transaksi, t.tanggal, t.jenis_transaksi, t.kode_barang, t.sn_internal, lokLabel(t.lokator_asal), lokLabel(t.lokator_tujuan), t.qty, t.keterangan || '-']);
+      rawRows = rows;
     }
 
     cols = ['No', ...cols];
     rows = rows.map((r, idx) => [idx + 1, ...r]);
+    rawRows = rawRows.map((r, idx) => [idx + 1, ...r]);
 
     main.innerHTML = `
       <div class="page-header no-print">
@@ -4307,8 +4375,8 @@ window.WMS_APP = (function () {
 
     main.querySelectorAll('[data-rt]').forEach(btn => btn.addEventListener('click', () => { state.filters.reportTab = btn.dataset.rt; renderLaporan(main); }));
     document.getElementById('btn-rpt-pdf').addEventListener('click', () => window.print());
-    document.getElementById('btn-rpt-csv').addEventListener('click', () => downloadDelimited(`Laporan_${tab.replace(/\s+/g, '_')}.csv`, cols, rows, 'csv'));
-    document.getElementById('btn-rpt-xls').addEventListener('click', () => downloadDelimited(`Laporan_${tab.replace(/\s+/g, '_')}.xls`, cols, rows, 'xls'));
+    document.getElementById('btn-rpt-csv').addEventListener('click', () => downloadDelimited(`Laporan_${tab.replace(/\s+/g, '_')}.csv`, cols, rawRows, 'csv'));
+    document.getElementById('btn-rpt-xls').addEventListener('click', () => downloadDelimited(`Laporan_${tab.replace(/\s+/g, '_')}.xls`, cols, rawRows, 'xls'));
   }
 
   function renderAdmin(main) {
