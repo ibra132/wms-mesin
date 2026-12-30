@@ -1994,19 +1994,33 @@ window.WMS_APP = (function () {
     });
   }
 
-  function produksiItemOptionsHtml(mode) {
-    return state.produksiItem.map(it => {
+  function produksiItemEntries(mode) {
+    const out = [];
+    state.produksiItem.forEach(it => {
       const pl = state.produksiPl.find(p => p.id_pl === it.id_pl);
-      if (!pl) return '';
-      if (mode === 'keluar' && it.status_item === 'Scrap') return '';
-      if (mode === 'keluar' && pl.jenis_inventori === 'Consumables Product' && it.status_item === 'Habis Dipakai') return '';
+      if (!pl) return;
+      if (mode === 'keluar' && it.status_item === 'Scrap') return;
+      if (mode === 'keluar' && pl.jenis_inventori === 'Consumables Product' && it.status_item === 'Habis Dipakai') return;
       const jenisTag = pl.jenis_inventori === 'Consumables Product' ? 'Consumables' : 'Storable';
-      return `<option value="${escapeAttr(it.id_pl + '||' + it.id_item)}" data-jenis="${escapeAttr(pl.jenis_inventori)}" data-qty="${escapeAttr(it.qty || 1)}">${escapeHtml(pl.no_packing_list)} · ${escapeHtml(it.kode_barang)} · ${escapeHtml(it.nama_barang)} [${jenisTag} · QTY: ${escapeHtml(it.qty || 0)} · ${escapeHtml(I18N.statusLabel(it.status_item || 'Aktif'))}]</option>`;
-    }).join('');
+      const statusTxt = I18N.statusLabel(it.status_item || 'Aktif');
+      const label = `${pl.no_packing_list} · ${it.kode_barang} · ${it.nama_barang} [${jenisTag} · QTY: ${it.qty || 0} · ${statusTxt}]`;
+      out.push({
+        value: it.id_pl + '||' + it.id_item,
+        idPl: it.id_pl,
+        idItem: it.id_item,
+        jenis: pl.jenis_inventori,
+        qty: it.qty || 1,
+        label,
+        searchHay: label.toLowerCase() + ' ' + String(it.nama_barang_zh || '').toLowerCase()
+      });
+    });
+    return out;
   }
 
   function renderProduksiKeluar(main, prodTabsHtml) {
-    const opts = produksiItemOptionsHtml('keluar');
+    const entries = produksiItemEntries('keluar');
+    const datalistOpts = entries.map(en => `<option value="${escapeAttr(en.label)}"></option>`).join('');
+    const selectOpts = entries.map(en => `<option value="${escapeAttr(en.value)}" data-jenis="${escapeAttr(en.jenis)}" data-qty="${escapeAttr(en.qty)}">${escapeHtml(en.label)}</option>`).join('');
     main.innerHTML = `
       <div class="page-header">
         <div>
@@ -2019,10 +2033,12 @@ window.WMS_APP = (function () {
         <form id="form-prod-keluar">
           <div class="form-grid form-grid-2">
             <div class="field-group" style="grid-column:1 / -1;">
-              <label for="pk-item">${escapeHtml(I18N.t('pilihInvoiceBarang'))}</label>
+              <label for="pk-search">${escapeHtml(I18N.t('pilihInvoiceBarang'))}</label>
+              <input id="pk-search" type="search" list="pk-item-list" placeholder="${escapeAttr(I18N.t('searchBarangPlaceholder'))}" autocomplete="off" style="margin-bottom:6px;">
+              <datalist id="pk-item-list">${datalistOpts}</datalist>
               <select id="pk-item" required>
                 <option value="">-- Pilih --</option>
-                ${opts}
+                ${selectOpts}
               </select>
             </div>
             <div class="field-group">
@@ -2035,9 +2051,9 @@ window.WMS_APP = (function () {
             </div>
           </div>
           <div id="pk-type-hint" class="notice-banner notice-info" hidden></div>
-          <div id="pk-storable-fields" class="form-grid form-grid-3" style="margin-bottom:12px;" hidden>
+          <div id="pk-storable-fields" class="form-grid form-grid-3" style="margin-bottom:12px;">
             <div class="field-group" style="margin:0;">
-              <label for="pk-pemakai">${escapeHtml(I18N.t('pemakaiLabel'))}</label>
+              <label for="pk-pemakai" id="pk-pemakai-lbl">${escapeHtml(I18N.t('pemakaiLabel'))}</label>
               <input id="pk-pemakai" type="text">
             </div>
             <div class="field-group" style="margin:0;">
@@ -2070,27 +2086,43 @@ window.WMS_APP = (function () {
       renderProduksi(main);
     }));
 
+    const searchInp = document.getElementById('pk-search');
     const itemSel = document.getElementById('pk-item');
     const qtyInp = document.getElementById('pk-qty');
     const hintEl = document.getElementById('pk-type-hint');
-    const storableWrap = document.getElementById('pk-storable-fields');
     const pemakaiInp = document.getElementById('pk-pemakai');
+    const pemakaiLbl = document.getElementById('pk-pemakai-lbl');
 
     const syncType = () => {
       const opt = itemSel.options[itemSel.selectedIndex];
       if (!opt || !opt.value) {
         hintEl.hidden = true;
-        storableWrap.hidden = true;
         pemakaiInp.required = false;
+        pemakaiLbl.textContent = I18N.t('pemakaiLabel');
         return;
       }
       if (opt.dataset.qty) qtyInp.value = opt.dataset.qty;
       const isCons = opt.dataset.jenis === 'Consumables Product';
       hintEl.hidden = false;
       hintEl.innerHTML = `<span>${escapeHtml(isCons ? I18N.t('consumableHint') : I18N.t('storableHint'))}</span>`;
-      storableWrap.hidden = isCons;
       pemakaiInp.required = !isCons;
+      pemakaiLbl.textContent = I18N.t('pemakaiLabel') + (isCons ? '' : ' *');
     };
+
+    searchInp.addEventListener('input', () => {
+      const q = searchInp.value.trim().toLowerCase();
+      const exact = entries.find(en => en.label.toLowerCase() === q);
+      const filtered = q ? entries.filter(en => en.searchHay.includes(q)) : entries;
+      itemSel.innerHTML = `<option value="">-- Pilih (${filtered.length}) --</option>` +
+        filtered.map(en => `<option value="${escapeAttr(en.value)}" data-jenis="${escapeAttr(en.jenis)}" data-qty="${escapeAttr(en.qty)}">${escapeHtml(en.label)}</option>`).join('');
+      if (exact) {
+        itemSel.value = exact.value;
+        syncType();
+      } else if (filtered.length === 1) {
+        itemSel.value = filtered[0].value;
+        syncType();
+      }
+    });
     itemSel.addEventListener('change', syncType);
 
     document.getElementById('form-prod-keluar').addEventListener('submit', async e => {
@@ -2142,7 +2174,9 @@ window.WMS_APP = (function () {
   }
 
   function renderProduksiKembali(main, prodTabsHtml) {
-    const opts = produksiItemOptionsHtml('kembali');
+    const entries = produksiItemEntries('kembali');
+    const datalistOpts = entries.map(en => `<option value="${escapeAttr(en.label)}"></option>`).join('');
+    const selectOpts = entries.map(en => `<option value="${escapeAttr(en.value)}" data-jenis="${escapeAttr(en.jenis)}" data-qty="${escapeAttr(en.qty)}">${escapeHtml(en.label)}</option>`).join('');
     main.innerHTML = `
       <div class="page-header">
         <div>
@@ -2155,10 +2189,12 @@ window.WMS_APP = (function () {
         <form id="form-prod-kembali">
           <div class="form-grid form-grid-2">
             <div class="field-group" style="grid-column:1 / -1;">
-              <label for="pr-item">${escapeHtml(I18N.t('pilihInvoiceBarang'))}</label>
+              <label for="pr-search">${escapeHtml(I18N.t('pilihInvoiceBarang'))}</label>
+              <input id="pr-search" type="search" list="pr-item-list" placeholder="${escapeAttr(I18N.t('searchBarangPlaceholder'))}" autocomplete="off" style="margin-bottom:6px;">
+              <datalist id="pr-item-list">${datalistOpts}</datalist>
               <select id="pr-item" required>
                 <option value="">-- Pilih --</option>
-                ${opts}
+                ${selectOpts}
               </select>
             </div>
             <div class="field-group">
@@ -2178,6 +2214,26 @@ window.WMS_APP = (function () {
               <input id="pr-qty" type="text" inputmode="decimal" class="tabular" required value="1">
             </div>
           </div>
+          <div class="form-grid form-grid-3" style="margin-bottom:12px;">
+            <div class="field-group" style="margin:0;">
+              <label for="pr-pemakai">${escapeHtml(I18N.t('pemakaiLabel'))}</label>
+              <input id="pr-pemakai" type="text">
+            </div>
+            <div class="field-group" style="margin:0;">
+              <label for="pr-lane">${escapeHtml(I18N.t('laneLabel'))}</label>
+              <input id="pr-lane" type="text" list="pr-lane-list">
+              <datalist id="pr-lane-list">
+                ${state.lokator.map(l => `<option value="${escapeAttr(l.nama_lokator)}"></option>`).join('')}
+              </datalist>
+            </div>
+            <div class="field-group" style="margin:0;">
+              <label for="pr-mesin">${escapeHtml(I18N.t('mesinLabel'))}</label>
+              <input id="pr-mesin" type="text" list="pr-mesin-list">
+              <datalist id="pr-mesin-list">
+                ${state.mesin.map(m => `<option value="${escapeAttr((m.kode_barang || '') + ' · ' + (m.sn_internal || ''))}"></option>`).join('')}
+              </datalist>
+            </div>
+          </div>
           <div class="field-group">
             <label for="pr-ket">${escapeHtml(I18N.t('alasanRusak'))}</label>
             <textarea id="pr-ket"></textarea>
@@ -2193,12 +2249,23 @@ window.WMS_APP = (function () {
       renderProduksi(main);
     }));
 
+    const searchInp = document.getElementById('pr-search');
     const itemSel = document.getElementById('pr-item');
     const qtyInp = document.getElementById('pr-qty');
-    itemSel.addEventListener('change', () => {
+    const syncPr = () => {
       const opt = itemSel.options[itemSel.selectedIndex];
       if (opt && opt.dataset.qty) qtyInp.value = opt.dataset.qty;
+    };
+    searchInp.addEventListener('input', () => {
+      const q = searchInp.value.trim().toLowerCase();
+      const exact = entries.find(en => en.label.toLowerCase() === q);
+      const filtered = q ? entries.filter(en => en.searchHay.includes(q)) : entries;
+      itemSel.innerHTML = `<option value="">-- Pilih (${filtered.length}) --</option>` +
+        filtered.map(en => `<option value="${escapeAttr(en.value)}" data-jenis="${escapeAttr(en.jenis)}" data-qty="${escapeAttr(en.qty)}">${escapeHtml(en.label)}</option>`).join('');
+      if (exact) { itemSel.value = exact.value; syncPr(); }
+      else if (filtered.length === 1) { itemSel.value = filtered[0].value; syncPr(); }
     });
+    itemSel.addEventListener('change', syncPr);
 
     document.getElementById('form-prod-kembali').addEventListener('submit', async e => {
       e.preventDefault();
@@ -2212,6 +2279,9 @@ window.WMS_APP = (function () {
         kondisi_kembali: kondisi,
         tanggal: document.getElementById('pr-tgl').value,
         qty: parsePriceInput(qtyInp.value) || 1,
+        pemakai: document.getElementById('pr-pemakai').value.trim(),
+        lane: document.getElementById('pr-lane').value.trim(),
+        mesin: document.getElementById('pr-mesin').value.trim(),
         keterangan: document.getElementById('pr-ket').value.trim()
       };
       const btn = document.getElementById('pr-submit');
@@ -2701,8 +2771,8 @@ window.WMS_APP = (function () {
                 <input type="text" inputmode="decimal" class="tabular" required data-idx="${idx}" data-field="harga_penyerahan" value="${escapeAttr(it.harga_penyerahan !== '' && it.harga_penyerahan !== undefined ? formatPriceInput(it.harga_penyerahan) : '')}">
               </div>
               <div class="field-group" style="margin:0;">
-                <label>${escapeHtml(I18N.t('hargaSatuan'))}</label>
-                <input type="text" readonly tabindex="-1" class="tabular pl-auto-field" data-idx="${idx}" data-field="harga_satuan" value="${escapeAttr((Number(it.harga_satuan) || 0) > 0 ? formatCurrency(it.harga_satuan, curr) : '0')}">
+                <label for="pl-hs-${idx}">${escapeHtml(I18N.t('hargaSatuan'))}</label>
+                <input id="pl-hs-${idx}" type="text" readonly disabled tabindex="-1" aria-readonly="true" class="tabular pl-auto-field" data-idx="${idx}" data-field="harga_satuan" value="${escapeAttr((Number(it.harga_satuan) || 0) > 0 ? formatCurrency(it.harga_satuan, curr) : '0')}">
                 <span class="pl-zh-hint">${escapeHtml(I18N.t('autoFormulaHint'))}</span>
               </div>` : ''}
           </div>
@@ -4331,6 +4401,34 @@ window.WMS_APP = (function () {
     rows = rows.map((r, idx) => [idx + 1, ...r]);
     rawRows = rawRows.map((r, idx) => [idx + 1, ...r]);
 
+    const usdIdx = cols.indexOf('Harga USD');
+    const idrIdx = cols.indexOf('Harga IDR');
+    const hasPriceTotals = showPrice && (usdIdx > -1 || idrIdx > -1);
+    let totalUsd = 0;
+    let totalIdr = 0;
+    if (hasPriceTotals) {
+      rawRows.forEach(r => {
+        if (usdIdx > -1) totalUsd += Number(r[usdIdx]) || 0;
+        if (idrIdx > -1) totalIdr += Number(r[idrIdx]) || 0;
+      });
+      const totalDisplayRow = cols.map((_, ci) => {
+        if (ci === 1) return 'TOTAL';
+        if (ci === usdIdx) return '$' + formatUsdNumber(totalUsd);
+        if (ci === idrIdx) return 'Rp ' + formatIdrNumber(totalIdr);
+        return '';
+      });
+      const totalRawRow = cols.map((_, ci) => {
+        if (ci === 1) return 'TOTAL';
+        if (ci === usdIdx) return Math.round(totalUsd * 10000) / 10000;
+        if (ci === idrIdx) return Math.round(totalIdr * 10000) / 10000;
+        return '';
+      });
+      rawRows = [...rawRows, totalRawRow];
+      var footerHtml = `<tfoot><tr style="background:#eff6ff;font-weight:700;color:#1e3a8a;">${totalDisplayRow.map(v => `<td class="tabular">${escapeHtml(v)}</td>`).join('')}</tr></tfoot>`;
+    } else {
+      var footerHtml = '';
+    }
+
     main.innerHTML = `
       <div class="page-header no-print">
         <div>
@@ -4363,8 +4461,14 @@ window.WMS_APP = (function () {
           <table class="compact-table">
             <thead><tr>${cols.map(c => `<th>${escapeHtml(c)}</th>`).join('')}</tr></thead>
             <tbody>${rows.length ? rows.map(r => `<tr>${r.map(v => `<td class="tabular">${escapeHtml(v)}</td>`).join('')}</tr>`).join('') : `<tr><td colspan="${cols.length}" style="text-align:center;color:#64748b;padding:24px;">Tidak ada data untuk laporan ${escapeHtml(tab)}.</td></tr>`}</tbody>
+            ${footerHtml}
           </table>
         </div>
+        ${hasPriceTotals ? `
+          <div class="pl-total-bar" style="margin:12px 0 0;">
+            <span class="pl-total-label">Total Akhir ${escapeHtml(tab)}</span>
+            <span class="pl-total-value tabular" style="font-size:16px;">USD: $${formatUsdNumber(totalUsd)} &nbsp;|&nbsp; IDR: Rp ${formatIdrNumber(totalIdr)}</span>
+          </div>` : ''}
         <div class="a4-sign-grid">
           <div><div>Dibuat Oleh (Admin)</div><div class="sign-line">Nama &amp; Tanggal</div></div>
           <div><div>Diperiksa Oleh (Manajer)</div><div class="sign-line">Nama &amp; Tanggal</div></div>
