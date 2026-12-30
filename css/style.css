@@ -368,6 +368,25 @@ input:focus, select:focus, textarea:focus {
   gap: 10px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
+.brand-logo-login {
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+  border-radius: 10px;
+  background: #ffffff;
+  padding: 4px;
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.brand-logo-sidebar {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  border-radius: 7px;
+  background: #ffffff;
+  padding: 2px;
+  flex-shrink: 0;
+}
 .sidebar-brand-text { color: #ffffff; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; flex: 1; }
 .sidebar-close-mobile { color: #cbd5e1; }
 

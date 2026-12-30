@@ -57,12 +57,13 @@ window.WMS_APP = (function () {
       prodLok: '',
       prodCurr: '',
       trxTab: 'Pemasukan',
+      mutasiJenis: 'Pindah Lokasi',
       masterTab: 'bc',
       reportTab: 'Pemasukan',
       adminTab: 'users',
       scanMode: 'Cek Stok',
       barcodeCat: '',
-      barcodeTab: 'lokator',
+      barcodeTab: 'sn',
       barcodeSnQ: '',
       barcodeGenSn: '',
       barcodeGenLabel: ''
@@ -1773,15 +1774,21 @@ window.WMS_APP = (function () {
 
   function renderProduksi(main) {
     const activeTab = state.filters.prodTab || 'invoice';
+    const scrapItemsCount = state.produksiItem.filter(it => it.status_item === 'Scrap').length;
     const prodTabsHtml = `
       <div class="tabs" role="tablist" style="margin-bottom:14px;">
         <button type="button" role="tab" class="tab-btn ${activeTab === 'invoice' ? 'active' : ''}" data-pt="invoice">${escapeHtml(I18N.t('prodTabInvoice'))}</button>
+        <button type="button" role="tab" class="tab-btn tab-danger ${activeTab === 'scrap' ? 'active' : ''}" data-pt="scrap">${escapeHtml(I18N.t('prodTabScrap'))} (${scrapItemsCount})</button>
         <button type="button" role="tab" class="tab-btn ${activeTab === 'keluar' ? 'active' : ''}" data-pt="keluar">${escapeHtml(I18N.t('prodTabKeluar'))}</button>
         <button type="button" role="tab" class="tab-btn tab-amber ${activeTab === 'kembali' ? 'active' : ''}" data-pt="kembali">${escapeHtml(I18N.t('prodTabKembali'))}</button>
         <button type="button" role="tab" class="tab-btn ${activeTab === 'riwayat' ? 'active' : ''}" data-pt="riwayat">${escapeHtml(I18N.t('prodTabRiwayat'))}</button>
       </div>
     `;
 
+    if (activeTab === 'scrap') {
+      renderProduksiScrapGudang(main, prodTabsHtml);
+      return;
+    }
     if (activeTab === 'keluar') {
       renderProduksiKeluar(main, prodTabsHtml);
       return;
@@ -1795,7 +1802,7 @@ window.WMS_APP = (function () {
       return;
     }
 
-    const list = filteredProduksiPl();
+    const list = filteredProduksiPl().filter(pl => pl.status_pl !== 'Scrap');
     const showPrice = canSeePrices();
     main.innerHTML = `
       <div class="inv-sticky-bar">
@@ -1909,6 +1916,82 @@ window.WMS_APP = (function () {
     document.getElementById('btn-add-pl').addEventListener('click', () => openProduksiForm());
     document.getElementById('btn-prod-csv').addEventListener('click', exportProduksiCsv);
     bindActions();
+  }
+
+  function renderProduksiScrapGudang(main, prodTabsHtml) {
+    const scrapItems = state.produksiItem.filter(it => it.status_item === 'Scrap');
+    const rows = scrapItems.map((it, idx) => {
+      const pl = state.produksiPl.find(p => p.id_pl === it.id_pl);
+      return `
+        <tr>
+          <td class="tabular">${idx + 1}</td>
+          <td class="tabular"><strong style="color:#2563eb;">${escapeHtml(pl ? pl.no_packing_list : '-')}</strong></td>
+          <td class="tabular"><strong>${escapeHtml(it.kode_barang || '-')}</strong></td>
+          <td><div><strong>${escapeHtml(it.nama_barang || '-')}</strong></div>${it.nama_barang_zh ? `<div style="font-size:11px;color:#475569;">${escapeHtml(it.nama_barang_zh)}</div>` : ''}</td>
+          <td class="tabular"><strong>${escapeHtml(it.scrap_qty || it.qty || 0)}</strong></td>
+          <td class="tabular">${escapeHtml(it.scrap_tanggal || '-')}</td>
+          <td>${escapeHtml(it.scrap_alasan || '-')}</td>
+          <td>${statusPill('Scrap')}</td>
+          <td>${pl ? `<button type="button" class="btn btn-secondary btn-sm" data-sc-detail="${escapeAttr(pl.id_pl)}">${escapeHtml(I18N.t('detailBtn'))}</button>` : '-'}</td>
+        </tr>
+      `;
+    }).join('');
+
+    main.innerHTML = `
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">${escapeHtml(I18N.t('prodTabScrap'))}</h1>
+          <p class="page-desc">${escapeHtml(I18N.t('navProduksi'))} · SCRAP</p>
+        </div>
+        <div class="page-actions">
+          <button type="button" class="btn btn-secondary" id="btn-scrap-csv">${escapeHtml(I18N.t('exportCsv'))}</button>
+        </div>
+      </div>
+      ${prodTabsHtml}
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>No</th>
+              <th>${escapeHtml(I18N.t('noPl'))}</th>
+              <th>${escapeHtml(I18N.t('kodeBarang'))}</th>
+              <th>${escapeHtml(I18N.t('namaBarang'))}</th>
+              <th>${escapeHtml(I18N.t('qtyRusak'))}</th>
+              <th>${escapeHtml(I18N.t('tglPengembalian'))}</th>
+              <th>${escapeHtml(I18N.t('alasanRusak'))}</th>
+              <th>${escapeHtml(I18N.t('status'))}</th>
+              <th>${escapeHtml(I18N.t('aksi'))}</th>
+            </tr>
+          </thead>
+          <tbody>${rows || `<tr><td colspan="9">Belum ada barang di Gudang SCRAP.</td></tr>`}</tbody>
+        </table>
+      </div>
+    `;
+    main.querySelectorAll('[data-pt]').forEach(btn => btn.addEventListener('click', () => {
+      state.filters.prodTab = btn.dataset.pt;
+      renderProduksi(main);
+    }));
+    main.querySelectorAll('[data-sc-detail]').forEach(btn => btn.addEventListener('click', () => {
+      const pl = state.produksiPl.find(x => x.id_pl === btn.dataset.scDetail);
+      if (pl) openProduksiDetail(pl);
+    }));
+    document.getElementById('btn-scrap-csv').addEventListener('click', () => {
+      if (!scrapItems.length) { toast('Belum ada data di Gudang SCRAP.', 'warning'); return; }
+      const header = ['No', 'No Invoice', 'Kode Barang', 'Nama Barang', 'Nama Mandarin', 'QTY Scrap', 'Tanggal Scrap', 'Alasan'];
+      const out = [header];
+      scrapItems.forEach((it, i) => {
+        const pl = state.produksiPl.find(p => p.id_pl === it.id_pl);
+        out.push([i + 1, pl ? pl.no_packing_list : '', it.kode_barang || '', it.nama_barang || '', it.nama_barang_zh || '', it.scrap_qty || it.qty || 0, it.scrap_tanggal || '', it.scrap_alasan || '']);
+      });
+      const csv = '\uFEFF' + out.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `WMS_Gudang_SCRAP_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      toast('CSV Gudang SCRAP diunduh.', 'success');
+    });
   }
 
   function produksiItemOptionsHtml(mode) {
@@ -2914,13 +2997,21 @@ window.WMS_APP = (function () {
     const tabs = [
       { id: 'Pemasukan', label: I18N.t('pemasukan'), cls: '' },
       { id: 'Pengeluaran', label: I18N.t('pengeluaran'), cls: '' },
-      { id: 'Pindah Lokasi', label: I18N.t('pindahLokasi'), cls: '' },
-      { id: 'Ke Solo', label: I18N.t('keSolo'), cls: 'tab-amber' },
-      { id: 'Pindah ke Bengkel', label: I18N.t('keBengkel'), cls: 'tab-amber' },
-      { id: 'Pindah ke Rusak', label: I18N.t('keRusak'), cls: 'tab-danger' },
-      { id: 'Pindah ke Tidak Dipakai', label: I18N.t('keTidakDipakai'), cls: 'tab-muted' }
+      { id: 'Mutasi', label: I18N.t('mutasiTab'), cls: 'tab-amber' }
     ];
-    const active = state.filters.trxTab;
+    const mutasiList = ['Pindah Lokasi', 'Ke Solo', 'Pindah ke Bengkel', 'Pindah ke Rusak', 'Pindah ke Tidak Dipakai'];
+    let tabActive = state.filters.trxTab;
+    if (mutasiList.includes(tabActive)) {
+      state.filters.mutasiJenis = tabActive;
+      tabActive = 'Mutasi';
+      state.filters.trxTab = 'Mutasi';
+    }
+    if (!['Pemasukan', 'Pengeluaran', 'Mutasi'].includes(tabActive)) {
+      tabActive = 'Pemasukan';
+      state.filters.trxTab = 'Pemasukan';
+    }
+    const mutasiJenis = mutasiList.includes(state.filters.mutasiJenis) ? state.filters.mutasiJenis : 'Pindah Lokasi';
+    const active = tabActive === 'Mutasi' ? mutasiJenis : tabActive;
     const isRusak = active === 'Pindah ke Rusak';
     const isSolo = active === 'Ke Solo';
     const isTidakDipakai = active === 'Pindah ke Tidak Dipakai';
@@ -2930,17 +3021,28 @@ window.WMS_APP = (function () {
       <div class="page-header">
         <div>
           <h1 class="page-title">${escapeHtml(I18N.t('navTransaksi'))}</h1>
-          <p class="page-desc">${escapeHtml(I18N.t('trxDesc'))}</p>
+          <p class="page-desc">${escapeHtml(I18N.t('mutasiDesc'))}</p>
         </div>
       </div>
 
       <div class="tabs" role="tablist">
-        ${tabs.map(t => `<button type="button" role="tab" class="tab-btn ${t.cls} ${active === t.id ? 'active' : ''}" data-tt="${t.id}">${escapeHtml(t.label)}</button>`).join('')}
+        ${tabs.map(t => `<button type="button" role="tab" class="tab-btn ${t.cls} ${tabActive === t.id ? 'active' : ''}" data-tt="${t.id}">${escapeHtml(t.label)}</button>`).join('')}
       </div>
 
       <section class="card" style="max-width:760px;">
         <form id="form-trx">
           <div class="form-grid form-grid-2">
+            ${tabActive === 'Mutasi' ? `
+              <div class="field-group" style="grid-column:1 / -1;">
+                <label for="trx-mutasi-jenis">${escapeHtml(I18N.t('jenisMutasiLabel'))}</label>
+                <select id="trx-mutasi-jenis" required>
+                  <option value="Pindah Lokasi" ${mutasiJenis === 'Pindah Lokasi' ? 'selected' : ''}>${escapeHtml(I18N.t('pindahLokasi'))}</option>
+                  <option value="Ke Solo" ${mutasiJenis === 'Ke Solo' ? 'selected' : ''}>${escapeHtml(I18N.t('keSolo'))}</option>
+                  <option value="Pindah ke Bengkel" ${mutasiJenis === 'Pindah ke Bengkel' ? 'selected' : ''}>${escapeHtml(I18N.t('keBengkel'))}</option>
+                  <option value="Pindah ke Rusak" ${mutasiJenis === 'Pindah ke Rusak' ? 'selected' : ''}>${escapeHtml(I18N.t('keRusak'))}</option>
+                  <option value="Pindah ke Tidak Dipakai" ${mutasiJenis === 'Pindah ke Tidak Dipakai' ? 'selected' : ''}>${escapeHtml(I18N.t('keTidakDipakai'))}</option>
+                </select>
+              </div>` : ''}
             <div class="field-group">
               <label for="trx-mesin">${escapeHtml(I18N.t('trxPilihMesinLabel'))} *</label>
               <select id="trx-mesin" required>
@@ -3030,6 +3132,13 @@ window.WMS_APP = (function () {
       state.filters.trxTab = btn.dataset.tt;
       renderTransaksi(main);
     }));
+    const mutasiSel = document.getElementById('trx-mutasi-jenis');
+    if (mutasiSel) {
+      mutasiSel.addEventListener('change', () => {
+        state.filters.mutasiJenis = mutasiSel.value;
+        renderTransaksi(main);
+      });
+    }
 
     if (isBengkel) {
       const opsiEl = document.getElementById('trx-bengkel-opsi');
@@ -3761,14 +3870,14 @@ window.WMS_APP = (function () {
   }
 
   function renderBarcode(main) {
-    const activeTab = state.filters.barcodeTab || 'lokator';
+    const activeTab = 'sn';
     const isOwner = state.user && state.user.role === 'Owner';
 
     main.innerHTML = `
       <div class="page-header no-print">
         <div>
           <h1 class="page-title">${escapeHtml(I18N.t('navBarcode'))}</h1>
-          <p class="page-desc">Buat dan cetak label barcode Code128 &amp; QR untuk lokator maupun kode SN Internal barang (58/80mm atau A4).</p>
+          <p class="page-desc">Buat dan cetak label barcode Code128 untuk kode SN Internal barang (58/80mm atau A4).</p>
         </div>
         <div class="page-actions">
           ${isOwner ? `<button type="button" class="btn btn-secondary" id="btn-edit-tpl">Editor Template Label</button>` : ''}
@@ -3776,18 +3885,9 @@ window.WMS_APP = (function () {
         </div>
       </div>
 
-      <div class="tabs no-print" role="tablist">
-        <button type="button" role="tab" class="tab-btn ${activeTab === 'lokator' ? 'active' : ''}" data-btab="lokator">Barcode Lokator (${state.lokator.length})</button>
-        <button type="button" role="tab" class="tab-btn ${activeTab === 'sn' ? 'active' : ''}" data-btab="sn">${escapeHtml(I18N.t('barcodeBarang'))}</button>
-      </div>
-
       <div id="barcode-body"></div>
     `;
 
-    main.querySelectorAll('[data-btab]').forEach(btn => btn.addEventListener('click', () => {
-      state.filters.barcodeTab = btn.dataset.btab;
-      renderBarcode(main);
-    }));
     document.getElementById('btn-print-all-bar').addEventListener('click', () => window.print());
     const editBtn = document.getElementById('btn-edit-tpl');
     if (editBtn) editBtn.addEventListener('click', openTemplateEditor);
