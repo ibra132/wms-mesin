@@ -51,6 +51,7 @@ window.WMS_APP = (function () {
       invStatus: '',
       invBc: '',
       prodTab: 'invoice',
+      prodTrxMode: 'keluar',
       prodQ: '',
       prodSumber: '',
       prodJenis: '',
@@ -507,6 +508,9 @@ window.WMS_APP = (function () {
     const masukCount = state.transaksi.filter(t => t.jenis_transaksi === 'Pemasukan').reduce((a, b) => a + (Number(b.qty) || 0), 0);
     const keluarCount = state.transaksi.filter(t => t.jenis_transaksi === 'Pengeluaran').reduce((a, b) => a + (Number(b.qty) || 0), 0);
     const lokAktif = state.lokator.filter(l => String(l.aktif).toUpperCase() !== 'FALSE').length;
+    const prodStorable = state.produksiPl.filter(p => p.jenis_inventori !== 'Consumables Product').length;
+    const prodConsumables = state.produksiPl.filter(p => p.jenis_inventori === 'Consumables Product').length;
+    const prodScrap = state.produksiItem.filter(it => it.status_item === 'Scrap').length;
 
     const priceSection = canSeePrices() ? `
       <section class="price-gate-box" aria-label="Valuasi aset">
@@ -579,6 +583,27 @@ window.WMS_APP = (function () {
         <div class="kpi-card kpi-amber"><span class="kpi-label">${escapeHtml(I18N.t('mesinSolo'))}</span><span class="kpi-value">${totalSolo}</span></div>
         <div class="kpi-card kpi-muted"><span class="kpi-label">${escapeHtml(I18N.t('mesinTidakDipakai'))}</span><span class="kpi-value">${totalTidakDipakai}</span></div>
         <div class="kpi-card"><span class="kpi-label">${escapeHtml(I18N.t('trxBulanIni'))}</span><span class="kpi-value" style="font-size:18px;">+${masukCount} / -${keluarCount}</span></div>
+      </section>
+
+      <section class="card" style="margin-bottom:16px;" aria-label="Ringkasan Inventori Produksi">
+        <div class="card-header" style="margin-bottom:10px;">
+          <h2 class="card-title">${escapeHtml(I18N.t('dashProdSummary'))}</h2>
+          <button type="button" class="btn btn-secondary btn-sm" data-dt="produksi">${escapeHtml(I18N.t('seeAllProduksi'))}</button>
+        </div>
+        <div class="form-grid form-grid-3">
+          <div class="kpi-card" style="box-shadow:none;background:#f8fafc;">
+            <span class="kpi-label">${escapeHtml(I18N.t('optStorable'))}</span>
+            <span class="kpi-value">${prodStorable}</span>
+          </div>
+          <div class="kpi-card kpi-amber" style="box-shadow:none;background:#fffbeb;">
+            <span class="kpi-label">${escapeHtml(I18N.t('optConsumables'))}</span>
+            <span class="kpi-value">${prodConsumables}</span>
+          </div>
+          <div class="kpi-card kpi-danger" style="box-shadow:none;background:#fef2f2;">
+            <span class="kpi-label">${escapeHtml(I18N.t('totalScrap'))}</span>
+            <span class="kpi-value">${prodScrap}</span>
+          </div>
+        </div>
       </section>
 
       <div class="quick-grid">
@@ -1773,14 +1798,18 @@ window.WMS_APP = (function () {
   }
 
   function renderProduksi(main) {
-    const activeTab = state.filters.prodTab || 'invoice';
+    let activeTab = state.filters.prodTab || 'invoice';
+    if (activeTab === 'keluar' || activeTab === 'kembali') {
+      state.filters.prodTrxMode = activeTab;
+      activeTab = 'transaksi';
+      state.filters.prodTab = 'transaksi';
+    }
     const scrapItemsCount = state.produksiItem.filter(it => it.status_item === 'Scrap').length;
     const prodTabsHtml = `
       <div class="tabs" role="tablist" style="margin-bottom:14px;">
         <button type="button" role="tab" class="tab-btn ${activeTab === 'invoice' ? 'active' : ''}" data-pt="invoice">${escapeHtml(I18N.t('prodTabInvoice'))}</button>
         <button type="button" role="tab" class="tab-btn tab-danger ${activeTab === 'scrap' ? 'active' : ''}" data-pt="scrap">${escapeHtml(I18N.t('prodTabScrap'))} (${scrapItemsCount})</button>
-        <button type="button" role="tab" class="tab-btn ${activeTab === 'keluar' ? 'active' : ''}" data-pt="keluar">${escapeHtml(I18N.t('prodTabKeluar'))}</button>
-        <button type="button" role="tab" class="tab-btn tab-amber ${activeTab === 'kembali' ? 'active' : ''}" data-pt="kembali">${escapeHtml(I18N.t('prodTabKembali'))}</button>
+        <button type="button" role="tab" class="tab-btn tab-amber ${activeTab === 'transaksi' ? 'active' : ''}" data-pt="transaksi">${escapeHtml(I18N.t('prodTabTrx'))}</button>
         <button type="button" role="tab" class="tab-btn ${activeTab === 'riwayat' ? 'active' : ''}" data-pt="riwayat">${escapeHtml(I18N.t('prodTabRiwayat'))}</button>
       </div>
     `;
@@ -1789,12 +1818,28 @@ window.WMS_APP = (function () {
       renderProduksiScrapGudang(main, prodTabsHtml);
       return;
     }
-    if (activeTab === 'keluar') {
-      renderProduksiKeluar(main, prodTabsHtml);
-      return;
-    }
-    if (activeTab === 'kembali') {
-      renderProduksiKembali(main, prodTabsHtml);
+    if (activeTab === 'transaksi') {
+      const mode = state.filters.prodTrxMode === 'kembali' ? 'kembali' : 'keluar';
+      const modeSelector = `
+        <div class="card" style="max-width:780px;margin-bottom:12px;padding:12px 14px;">
+          <div class="field-group" style="margin:0;">
+            <label for="pt-mode-sel">${escapeHtml(I18N.t('jenisProsesProdLabel'))}</label>
+            <select id="pt-mode-sel">
+              <option value="keluar" ${mode === 'keluar' ? 'selected' : ''}>${escapeHtml(I18N.t('prodTabKeluar'))}</option>
+              <option value="kembali" ${mode === 'kembali' ? 'selected' : ''}>${escapeHtml(I18N.t('prodTabKembali'))}</option>
+            </select>
+          </div>
+        </div>
+      `;
+      if (mode === 'kembali') renderProduksiKembali(main, prodTabsHtml + modeSelector);
+      else renderProduksiKeluar(main, prodTabsHtml + modeSelector);
+      const modeSel = document.getElementById('pt-mode-sel');
+      if (modeSel) {
+        modeSel.addEventListener('change', () => {
+          state.filters.prodTrxMode = modeSel.value;
+          renderProduksi(main);
+        });
+      }
       return;
     }
     if (activeTab === 'riwayat') {
@@ -2154,7 +2199,7 @@ window.WMS_APP = (function () {
           if (pl) pl.status_pl = isCons ? 'Habis Dipakai' : 'Dipakai Produksi';
           state.produksiTrx.unshift({ id_ptrx: 'PTRX-' + Date.now(), no_invoice: pl ? pl.no_packing_list : '', kode_barang: it ? it.kode_barang : '', nama_barang: it ? it.nama_barang : '', jenis_inventori: pl ? pl.jenis_inventori : '', gudang_tujuan: 'Produksi', ...payload });
           toast('Diproses ke produksi (pratinjau).', 'success');
-          renderProduksiKeluar(main, prodTabsHtml);
+          renderProduksi(main);
           return;
         }
         const res = await API.call('saveProduksiTrx', payload);
@@ -2166,7 +2211,7 @@ window.WMS_APP = (function () {
         if (res.data && res.data.trx) state.produksiTrx.unshift(res.data.trx);
         persistSwrState();
         toast(res.message || 'Berhasil diproses ke produksi.', 'success');
-        renderProduksiKeluar(main, prodTabsHtml);
+        renderProduksi(main);
       } finally {
         if (btn) btn.disabled = false;
       }
@@ -2295,7 +2340,7 @@ window.WMS_APP = (function () {
           if (pl) pl.status_pl = st;
           state.produksiTrx.unshift({ id_ptrx: 'PTRX-' + Date.now(), no_invoice: pl ? pl.no_packing_list : '', kode_barang: it ? it.kode_barang : '', nama_barang: it ? it.nama_barang : '', jenis_inventori: pl ? pl.jenis_inventori : '', gudang_tujuan: kondisi === 'Kelebihan' ? 'Inventori' : 'SCRAP', ...payload });
           toast('Pengembalian dicatat (pratinjau).', 'success');
-          renderProduksiKembali(main, prodTabsHtml);
+          renderProduksi(main);
           return;
         }
         const res = await API.call('saveProduksiTrx', payload);
@@ -2307,7 +2352,7 @@ window.WMS_APP = (function () {
         if (res.data && res.data.trx) state.produksiTrx.unshift(res.data.trx);
         persistSwrState();
         toast(res.message || 'Pengembalian berhasil disimpan.', 'success');
-        renderProduksiKembali(main, prodTabsHtml);
+        renderProduksi(main);
       } finally {
         if (btn) btn.disabled = false;
       }

@@ -750,13 +750,18 @@ input:focus, select:focus, textarea:focus {
 /* Tabs */
 .tabs {
   display: flex;
+  flex-wrap: nowrap;
   gap: 4px;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
   border-bottom: 1px solid var(--border);
   padding-bottom: 1px;
 }
+.tabs::-webkit-scrollbar { display: none; }
 .tab-btn {
   flex-shrink: 0;
+  white-space: nowrap;
   min-height: 42px;
   padding: 8px 14px;
   border: 0;
