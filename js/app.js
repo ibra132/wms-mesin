@@ -45,6 +45,7 @@ window.WMS_APP = (function () {
     docTemplates: [],
     filters: {
       dashTab: 'mesin',
+      invMainTab: 'mesin',
       invQ: '',
       invPrefix: '',
       invLok: '',
@@ -335,7 +336,11 @@ window.WMS_APP = (function () {
 
   function navigate(route) {
     const valid = ['dashboard', 'scan', 'inventori', 'produksi', 'transaksi', 'sto', 'master', 'barcode', 'transfer', 'laporan', 'admin'];
-    const target = valid.includes(route) ? route : 'dashboard';
+    let target = valid.includes(route) ? route : 'dashboard';
+    if (target === 'produksi') {
+      state.filters.invMainTab = 'produksi';
+      target = 'inventori';
+    }
     if (target === 'admin' && state.user && state.user.role === 'Admin') {
       toast('Halaman Pengguna & Audit khusus Manajer dan Owner.', 'warning');
       return;
@@ -1120,7 +1125,27 @@ window.WMS_APP = (function () {
     `;
   }
 
+  function invMainSwitcherHtml(active) {
+    return `
+      <div class="tabs" role="tablist" style="margin-bottom:12px;">
+        <button type="button" role="tab" class="tab-btn ${active === 'mesin' ? 'active' : ''}" data-imt="mesin">${escapeHtml(I18N.t('navInventori'))}</button>
+        <button type="button" role="tab" class="tab-btn ${active === 'produksi' ? 'active' : ''}" data-imt="produksi">${escapeHtml(I18N.t('navProduksi'))}</button>
+      </div>
+    `;
+  }
+
+  function bindInvMainSwitcher(main) {
+    main.querySelectorAll('[data-imt]').forEach(btn => btn.addEventListener('click', () => {
+      state.filters.invMainTab = btn.dataset.imt;
+      renderInventori(main);
+    }));
+  }
+
   function renderInventori(main) {
+    if (state.filters.invMainTab === 'produksi') {
+      renderProduksi(main);
+      return;
+    }
     const list = filteredMesin();
     const showPrice = canSeePrices();
     const lokCounts = {};
@@ -1134,6 +1159,7 @@ window.WMS_APP = (function () {
 
     main.innerHTML = `
       <div class="inv-sticky-bar">
+        ${invMainSwitcherHtml('mesin')}
         <div class="page-header">
           <div>
             <h1 class="page-title">${escapeHtml(I18N.t('navInventori'))}</h1>
@@ -1239,7 +1265,7 @@ window.WMS_APP = (function () {
     });
     document.getElementById('btn-add-mesin').addEventListener('click', () => openMesinForm());
     document.getElementById('btn-inv-csv').addEventListener('click', () => exportTable('inventori', 'csv'));
-
+    bindInvMainSwitcher(main);
     bindResultActions();
   }
 
@@ -1805,7 +1831,7 @@ window.WMS_APP = (function () {
       state.filters.prodTab = 'transaksi';
     }
     const scrapItemsCount = state.produksiItem.filter(it => it.status_item === 'Scrap').length;
-    const prodTabsHtml = `
+    const prodTabsHtml = invMainSwitcherHtml('produksi') + `
       <div class="tabs" role="tablist" style="margin-bottom:14px;">
         <button type="button" role="tab" class="tab-btn ${activeTab === 'invoice' ? 'active' : ''}" data-pt="invoice">${escapeHtml(I18N.t('prodTabInvoice'))}</button>
         <button type="button" role="tab" class="tab-btn tab-danger ${activeTab === 'scrap' ? 'active' : ''}" data-pt="scrap">${escapeHtml(I18N.t('prodTabScrap'))} (${scrapItemsCount})</button>
@@ -1816,6 +1842,7 @@ window.WMS_APP = (function () {
 
     if (activeTab === 'scrap') {
       renderProduksiScrapGudang(main, prodTabsHtml);
+      bindInvMainSwitcher(main);
       return;
     }
     if (activeTab === 'transaksi') {
@@ -1833,6 +1860,7 @@ window.WMS_APP = (function () {
       `;
       if (mode === 'kembali') renderProduksiKembali(main, prodTabsHtml + modeSelector);
       else renderProduksiKeluar(main, prodTabsHtml + modeSelector);
+      bindInvMainSwitcher(main);
       const modeSel = document.getElementById('pt-mode-sel');
       if (modeSel) {
         modeSel.addEventListener('change', () => {
@@ -1844,6 +1872,7 @@ window.WMS_APP = (function () {
     }
     if (activeTab === 'riwayat') {
       renderProduksiRiwayat(main, prodTabsHtml);
+      bindInvMainSwitcher(main);
       return;
     }
 
@@ -1960,6 +1989,7 @@ window.WMS_APP = (function () {
     }));
     document.getElementById('btn-add-pl').addEventListener('click', () => openProduksiForm());
     document.getElementById('btn-prod-csv').addEventListener('click', exportProduksiCsv);
+    bindInvMainSwitcher(main);
     bindActions();
   }
 
